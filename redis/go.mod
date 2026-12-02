@@ -1,14 +1,14 @@
 module github.com/goptics/benchmarks/redis
 
-go 1.26.0
+go 1.27
 
 require (
 	github.com/adjust/rmq/v5 v5.2.0
 	github.com/go-redis/redis/v8 v8.11.5
 	github.com/gocraft/work v0.5.1
 	github.com/gomodule/redigo v1.9.3
-	github.com/goptics/redisq v1.5.0
-	github.com/goptics/varmq v1.10.0
+	github.com/goptics/redisq v1.5.2-0.20261130061228-ff29f0c27397
+	github.com/goptics/varmq v1.10.1-0.20261202023005-fad1452af7e7
 	github.com/hibiken/asynq v0.26.0
 	github.com/redis/go-redis/v9 v9.23.0
 	github.com/vmihailenco/taskq/v3 v3.2.9
@@ -24,6 +24,7 @@ require (
 	github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f // indirect
 	github.com/go-redis/redis_rate/v9 v9.1.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
+	github.com/goptics/varmq/contract v0.10.0 // indirect
 	github.com/hashicorp/golang-lru v0.5.4 // indirect
 	github.com/klauspost/compress v1.15.1 // indirect
 	github.com/robfig/cron v1.2.0 // indirect
@@ -39,5 +40,3 @@ require (
 	golang.org/x/time v0.14.0 // indirect
 	google.golang.org/protobuf v1.36.10 // indirect
 )
-
-replace github.com/goptics/varmq => ../../varmq

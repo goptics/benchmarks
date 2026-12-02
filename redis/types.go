@@ -57,7 +57,7 @@ type enqueueFunc func(p payload) error
 type producerFactory func(url string) (enqueue enqueueFunc, closeFn func())
 
 // consumerFactory starts workers consuming from Redis. enqueue is nil for every
-// subject except VarMQ, whose producer must be the consumer's bound queue.
+// subject now; the harness then uses the producer.
 type consumerFactory func(url string, workers int, h handler) (enqueue enqueueFunc, stop func())
 
 type durableSubject struct {

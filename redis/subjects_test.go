@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var wantSubjects = []string{"VarMQ", "Asynq", "VarMQDistributed", "Rmq", "Taskq", "GocraftWork"} // each later task appends its name
+var wantSubjects = []string{"VarMQ", "Asynq", "Rmq", "Taskq", "GocraftWork"} // each later task appends its name
 
 func TestSubjectNames(t *testing.T) {
 	var got []string

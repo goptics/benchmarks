@@ -61,9 +61,9 @@ func bind(tb testing.TB, qs sqliteq.Queues, sc scenario, name string, ran *tally
 			tb.Fatal(err)
 		}
 
-		pq := w.WithPersistentPriorityQueue(q)
+		pq := w.WithPriorityQueue(q)
 
-		return bound{worker: pq.Worker(), add: func(i int) bool { return pq.Add(i, i%4) }}
+		return bound{worker: pq.Worker(), add: func(i int) bool { _, ok := pq.Add(i, i%4); return ok }}
 	}
 
 	q, err := qs.NewQueue(name)
@@ -71,9 +71,9 @@ func bind(tb testing.TB, qs sqliteq.Queues, sc scenario, name string, ran *tally
 		tb.Fatal(err)
 	}
 
-	pq := w.WithPersistentQueue(q)
+	pq := w.WithQueue(q)
 
-	return bound{worker: pq.Worker(), add: func(i int) bool { return pq.Add(i) }}
+	return bound{worker: pq.Worker(), add: func(i int) bool { _, ok := pq.Add(i); return ok }}
 }
 
 type varmqConsumer struct {
@@ -152,8 +152,10 @@ func (c *varmqConsumer) close() error {
 	return c.qs.Close()
 }
 
-// rowsLeft counts the rows in every table of the store's database files, read
-// with database/sql directly. It fails when it finds fewer than queues tables,
+// rowsLeft counts the rows in every queue table of the store's database files,
+// read with database/sql directly. sqliteq's own side tables (job records,
+// meta totals, cancel marks: names with __sqliteq_) keep rows after an ack by
+// design, so they are left out. It fails when it finds fewer than queues tables,
 // so a check that looked at nothing cannot pass.
 func rowsLeft(path string, l layout, queues int) (rows int, err error) {
 	files := []string{path}
@@ -202,7 +204,7 @@ func rowsLeft(path string, l layout, queues int) (rows int, err error) {
 }
 
 func tableNames(db *sql.DB) ([]string, error) {
-	r, err := db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+	r, err := db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND instr(name, '__sqliteq_') = 0`)
 	if err != nil {
 		return nil, err
 	}

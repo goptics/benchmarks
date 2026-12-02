@@ -31,9 +31,8 @@ var (
 
 // subjects is every queue under test; each adapter file appends its own.
 var subjects = []durableSubject{
-	{name: "VarMQ", maxInstances: 1, producer: varmqProducer, consumer: varmqConsumer},
+	{name: "VarMQ", maxInstances: 4, producer: varmqProducer, consumer: varmqConsumer},
 	{name: "Asynq", maxInstances: 4, producer: asynqProducer, consumer: asynqConsumer},
-	{name: "VarMQDistributed", maxInstances: 4, producer: varmqDistributedProducer, consumer: varmqDistributedConsumer},
 	{name: "Rmq", maxInstances: 4, producer: rmqProducer, consumer: rmqConsumer},
 	{name: "Taskq", maxInstances: 4, producer: taskqProducer, consumer: taskqConsumer},
 	{name: "GocraftWork", maxInstances: 4, producer: gocraftProducer, consumer: gocraftConsumer},

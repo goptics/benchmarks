@@ -1,10 +1,10 @@
 module github.com/goptics/benchmarks/sqlite
 
-go 1.26.0
+go 1.27
 
 require (
-	github.com/goptics/sqliteq v0.3.0
-	github.com/goptics/varmq v1.10.0
+	github.com/goptics/sqliteq v0.3.1-0.20261130084525-b0ca4f287674
+	github.com/goptics/varmq v1.10.1-0.20261202023005-fad1452af7e7
 	github.com/mattn/go-sqlite3 v1.14.28
 	github.com/mikestefanello/backlite v0.8.0
 	github.com/riverqueue/river v0.49.0
@@ -14,6 +14,7 @@ require (
 
 require (
 	github.com/google/uuid v1.6.0 // indirect
+	github.com/goptics/varmq/contract v0.10.0 // indirect
 	github.com/riverqueue/river/riverdriver v0.49.0 // indirect
 	github.com/riverqueue/river/rivershared v0.49.0 // indirect
 	github.com/riverqueue/river/rivertype v0.49.0 // indirect
@@ -23,5 +24,3 @@ require (
 	github.com/tidwall/sjson v1.2.5 // indirect
 	golang.org/x/sync v0.23.0 // indirect
 )
-
-replace github.com/goptics/varmq => ../../varmq
