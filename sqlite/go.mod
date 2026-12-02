@@ -3,8 +3,8 @@ module github.com/goptics/benchmarks/sqlite
 go 1.27
 
 require (
-	github.com/goptics/sqliteq v0.3.1-0.20261130084525-b0ca4f287674
-	github.com/goptics/varmq v1.10.1-0.20261202023005-fad1452af7e7
+	github.com/goptics/sqliteq v0.4.0
+	github.com/goptics/varmq v1.11.0
 	github.com/mattn/go-sqlite3 v1.14.28
 	github.com/mikestefanello/backlite v0.8.0
 	github.com/riverqueue/river v0.49.0

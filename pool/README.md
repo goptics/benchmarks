@@ -5,7 +5,7 @@ Charts at 24, 8 and 4 CPUs: [pool-24cpu](https://benchmarks.goptics.org/?id=pool
 
 ## Results
 
-Run of 2026-12-02, varmq unreleased (commit `fad1452a`, main after #207), Go 1.27, `-benchtime=2x`, 495 rows per file. Each file has 55 task/size/workload rows (11 groups such as `Loop10W50K` x 5 workloads), each with 9 subjects. The table counts the rows in which each subject has the lowest `ns/op`; no other subject is fastest in any row.
+Run of 2026-12-02, varmq v1.11.0, Go 1.27, `-benchtime=2x`, 495 rows per file. Each file has 55 task/size/workload rows (11 groups such as `Loop10W50K` x 5 workloads), each with 9 subjects. The table counts the rows in which each subject has the lowest `ns/op`; no other subject is fastest in any row.
 
 | CPUs | Rows | VarMQ | Ants | ErrGroup | Gopool | BufferedPool |
 |------|------|-------|------|----------|--------|--------------|
@@ -19,7 +19,7 @@ On the 15 one-worker `Loop10W1` rows (5 workloads x 3 files), BufferedPool is fa
 
 | Name | Version | What it is | Submit when the pool is full | Teardown |
 |------|---------|------------|------------------------------|----------|
-| VarMQ | unreleased, commit `fad1452a` | [varmq](https://github.com/goptics/varmq) worker bound to an in-memory queue (`BindQueue`) | Never blocks: `q.Add` appends to an unbounded queue and signals the worker with a non-blocking send | `WaitAndStop`, then `WaitUntilStopped`: returns once no job is left and every worker has been sent a stop, without waiting for the workers to exit |
+| VarMQ | v1.11.0 | [varmq](https://github.com/goptics/varmq) worker bound to an in-memory queue (`BindQueue`) | Never blocks: `q.Add` appends to an unbounded queue and signals the worker with a non-blocking send | `WaitAndStop`, then `WaitUntilStopped`: returns once no job is left and every worker has been sent a stop, without waiting for the workers to exit |
 | Ants | v2.12.1 | [ants](https://github.com/panjf2000/ants) `NewPool` with default options | `Submit` blocks until a worker is free | `ReleaseTimeout(time.Minute)`, waits for its workers to exit |
 | WorkerPool | v1.2.2 | [workerpool](https://github.com/gammazero/workerpool) | Never blocks: `Submit` enqueues the task | `StopWait`, waits for its workers |
 | Conc | v0.3.0 | [conc](https://github.com/sourcegraph/conc) `pool` with a goroutine cap | `p.Go` blocks at the cap | `Wait`, waits for its goroutines |

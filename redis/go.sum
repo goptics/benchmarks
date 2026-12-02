@@ -86,10 +86,10 @@ github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510 h1:El6M4kTTCOh6aBiKaU
 github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510/go.mod h1:pupxD2MaaD3pAXIBCelhxNneeOaAeabZDe5s4K6zSpQ=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
-github.com/goptics/redisq v1.5.2-0.20261130061228-ff29f0c27397 h1:bUtf9Cd1hfmSFKpYmnALldHM8jK8N1YTiDUrXXCb8Zw=
-github.com/goptics/redisq v1.5.2-0.20261130061228-ff29f0c27397/go.mod h1:ZQ9YIQ8cext0QWCPVWs7amMGqETwKttYhOiMjQnL/mM=
-github.com/goptics/varmq v1.10.1-0.20261202023005-fad1452af7e7 h1:jDQKxTZ5ziGQEmXOTQAR2simjAKPVzKaPfr8jcCbwxc=
-github.com/goptics/varmq v1.10.1-0.20261202023005-fad1452af7e7/go.mod h1:Jht3BvaDYW0Nb0Ro+hLhH2xFRxXrbLZ1n0sE7sQBwOc=
+github.com/goptics/redisq v1.6.0 h1:Zkpfdk2z5DpJd90p2Eu0+Y1yEhhF7WYw1sU4GdKTH3U=
+github.com/goptics/redisq v1.6.0/go.mod h1:ZQ9YIQ8cext0QWCPVWs7amMGqETwKttYhOiMjQnL/mM=
+github.com/goptics/varmq v1.11.0 h1:u+U0r1COeo69KHJ8VlRUuGMGnkR+Pm3VsGbpiKiR3cQ=
+github.com/goptics/varmq v1.11.0/go.mod h1:Jht3BvaDYW0Nb0Ro+hLhH2xFRxXrbLZ1n0sE7sQBwOc=
 github.com/goptics/varmq/contract v0.10.0 h1:eL5xRgg+Zbp7e3aTgH9NxE6JV+QZv7Bf6IuGVv9Dhz8=
 github.com/goptics/varmq/contract v0.10.0/go.mod h1:55tOUywUsZhBgyo8oJhNmKMknETVHL2OuMrITztanXg=
 github.com/hashicorp/golang-lru v0.5.4 h1:YDjusn29QI/Das2iO9M0BHnIbxPeyuCHsjMW+lJfyTc=

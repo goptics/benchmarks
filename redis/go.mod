@@ -7,8 +7,8 @@ require (
 	github.com/go-redis/redis/v8 v8.11.5
 	github.com/gocraft/work v0.5.1
 	github.com/gomodule/redigo v1.9.3
-	github.com/goptics/redisq v1.5.2-0.20261130061228-ff29f0c27397
-	github.com/goptics/varmq v1.10.1-0.20261202023005-fad1452af7e7
+	github.com/goptics/redisq v1.6.0
+	github.com/goptics/varmq v1.11.0
 	github.com/hibiken/asynq v0.26.0
 	github.com/redis/go-redis/v9 v9.23.0
 	github.com/vmihailenco/taskq/v3 v3.2.9

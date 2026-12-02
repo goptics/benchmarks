@@ -20,7 +20,7 @@ Chart: https://benchmarks.goptics.org/?id=redis
 
 ## Results
 
-Run of 2026-12-02: varmq and redisq unreleased (varmq commit `fad1452a`, redisq commit `ff29f0c2`, both main), Go 1.27, `-benchtime=2x`, Redis 7.2 pinned to one core, 135 rows in `bench/redis.txt`.
+Run of 2026-12-02: varmq v1.11.0 and redisq v1.6.0, Go 1.27, `-benchtime=2x`, Redis 7.2 pinned to one core, 135 rows in `bench/redis.txt`.
 
 `C1`: jobs/s, `Noop` task, one library instance.
 
@@ -76,7 +76,7 @@ Full run: `bench/redis.txt`.
 
 | Subject (chart name) | Library | Version | Instances | Wake | Consumer round trips per job |
 |---|---|---|---|---|---|
-| VarMQ | [goptics/varmq](https://github.com/goptics/varmq) with [goptics/redisq](https://github.com/goptics/redisq) | unreleased: varmq commit `fad1452a`, redisq commit `ff29f0c2`; [go-redis](https://github.com/redis/go-redis) v9.23.0 | 1 and 4 | push: the enqueue script publishes to idle consumers; 1 s nudge as a safety net | 1 pop script per up to 64 jobs + 1 settle script per up to 256 jobs (1 + 1 when nothing overlaps) |
+| VarMQ | [goptics/varmq](https://github.com/goptics/varmq) with [goptics/redisq](https://github.com/goptics/redisq) | varmq v1.11.0, redisq v1.6.0; [go-redis](https://github.com/redis/go-redis) v9.23.0 | 1 and 4 | push: the enqueue script publishes to idle consumers; 1 s nudge as a safety net | 1 pop script per up to 64 jobs + 1 settle script per up to 256 jobs (1 + 1 when nothing overlaps) |
 | Asynq | [hibiken/asynq](https://github.com/hibiken/asynq) | v0.26.0 with [go-redis](https://github.com/redis/go-redis) v9.23.0 | 1 and 4 | poll 0.5-1.5 s | 2 |
 | Rmq | [adjust/rmq](https://github.com/adjust/rmq) | v5.2.0 with [go-redis](https://github.com/redis/go-redis) v9.23.0 | 1 and 4 | poll 1 ms | 2 |
 | Taskq | [vmihailenco/taskq](https://github.com/vmihailenco/taskq) | v3.2.9 with [go-redis](https://github.com/redis/go-redis) v8.11.5 | 1 and 4 | blocking XREADGROUP | 2 + 1 per 10 jobs |

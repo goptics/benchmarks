@@ -20,21 +20,21 @@ The pool suite sets GOMAXPROCS to 24, 8 and 4 with no core pinning. The SQLite s
 
 | Library | Version | Suite |
 |---------|---------|-------|
-| [varmq](https://github.com/goptics/varmq) | unreleased: commit `fad1452a` (main) | pool, redis, sqlite |
+| [varmq](https://github.com/goptics/varmq) | v1.11.0 | pool, redis, sqlite |
 | [ants](https://github.com/panjf2000/ants) | v2.12.1 | pool |
 | [workerpool](https://github.com/gammazero/workerpool) | v1.2.2 | pool |
 | [conc](https://github.com/sourcegraph/conc) | v0.3.0 | pool |
 | [x/sync](https://github.com/golang/sync) (errgroup) | v0.24.0 | pool |
 | [bytedance/gopkg](https://github.com/bytedance/gopkg) (gopool) | v0.1.4 | pool |
 | [pond](https://github.com/alitto/pond) | v2.7.2 | pool |
-| [redisq](https://github.com/goptics/redisq) | unreleased, commit `ff29f0c2` (main after #42) | redis |
+| [redisq](https://github.com/goptics/redisq) | v1.6.0 | redis |
 | [Asynq](https://github.com/hibiken/asynq) | v0.26.0 | redis |
 | [rmq](https://github.com/adjust/rmq) | v5.2.0 | redis |
 | [taskq](https://github.com/vmihailenco/taskq) | v3.2.9 | redis |
 | [gocraft/work](https://github.com/gocraft/work) | v0.5.1 | redis |
 | [go-redis](https://github.com/redis/go-redis) | v9.23.0 (taskq uses v8.11.5) | redis |
 | [redigo](https://github.com/gomodule/redigo) | v1.9.3 | redis |
-| [sqliteq](https://github.com/goptics/sqliteq) | unreleased, commit `b0ca4f28` (main after #29) | sqlite |
+| [sqliteq](https://github.com/goptics/sqliteq) | v0.4.0 | sqlite |
 | [goqite](https://github.com/maragudk/goqite) | v0.4.0 | sqlite |
 | [backlite](https://github.com/mikestefanello/backlite) | v0.8.0 | sqlite |
 | [River](https://github.com/riverqueue/river) with its [SQLite driver](https://github.com/riverqueue/river/tree/master/riverdriver/riversqlite) | v0.49.0 | sqlite |
@@ -44,7 +44,7 @@ The pool suite sets GOMAXPROCS to 24, 8 and 4 with no core pinning. The SQLite s
 
 Needs Go 1.27+, [Task](https://taskfile.dev), Docker for the Redis suite, a C compiler for the SQLite suite, and [vizb](https://github.com/goptics/vizb) and `jq` for `task site:preview`.
 
-varmq, redisq and sqliteq run as unreleased builds: every go.mod pins their `main` commits as pseudo-versions, after goptics/varmq#207, goptics/redisq#42 and goptics/sqliteq#29 merged. No `replace` directives. Swap the pseudo-versions for tags once released; same commits, same numbers.
+The 2026-12-02 run built varmq, redisq and sqliteq from `main` commits `fad1452a`, `ff29f0c2` and `b0ca4f28`. Tags v1.11.0, v1.6.0 and v0.4.0 hold the same library code (redisq adds only a package doc), so every go.mod now pins the tags. No `replace` directives.
 
 ```bash
 task --list                          # every task

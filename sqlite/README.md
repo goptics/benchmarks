@@ -6,7 +6,7 @@ Chart: https://benchmarks.goptics.org/?id=sqlite
 
 ## Results
 
-Run of 2026-12-02: backlite v0.8.0, go-sqlite3 v1.14.28, goqite v0.4.0, River v0.49.0, sqliteq and varmq unreleased (sqliteq commit `b0ca4f28`, varmq commit `fad1452a`, both main), Go 1.27, `-benchtime=2x`, 32 rows in `bench/sqlite.txt`, ext4 over NVMe.
+Run of 2026-12-02: backlite v0.8.0, go-sqlite3 v1.14.28, goqite v0.4.0, River v0.49.0, sqliteq v0.4.0, varmq v1.11.0, Go 1.27, `-benchtime=2x`, 32 rows in `bench/sqlite.txt`, ext4 over NVMe.
 Higher jobs/s is better; lower walMB (the peak total size of the run's WAL files) is better.
 
 | Scenario | Subject | ckpt1000 | ckpt10000 | walMB 1000 / 10000 |
@@ -45,7 +45,7 @@ Absolute numbers vary between runs on the same machine; compare ratios within on
 
 | Subject | Library | Version | Database files | SQLite connections | Stored payload | Consumer |
 |---------|---------|---------|----------------|--------------------|----------------|----------|
-| VarMQ | [varmq](https://github.com/goptics/varmq) with [sqliteq](https://github.com/goptics/sqliteq) | unreleased: varmq commit `fad1452a`, sqliteq commit `b0ca4f28` | one per queue (sqliteq's default) | pool of 8 per file | varmq's job JSON (`id`, `status`, `data`, `enqueued_at`); `id` is empty, since jobs are added without a job ID | one varmq worker per queue, 16 concurrent jobs |
+| VarMQ | [varmq](https://github.com/goptics/varmq) with [sqliteq](https://github.com/goptics/sqliteq) | varmq v1.11.0, sqliteq v0.4.0 | one per queue (sqliteq's default) | pool of 8 per file | varmq's job JSON (`id`, `status`, `data`, `enqueued_at`); `id` is empty, since jobs are added without a job ID | one varmq worker per queue, 16 concurrent jobs |
 | VarMQSingleFile | [varmq](https://github.com/goptics/varmq) with [sqliteq](https://github.com/goptics/sqliteq) | as VarMQ | one `bench.db` for every queue (`WithSingleFile`) | pool of 8 | as VarMQ | as VarMQ; `Mixed10Q` only |
 | Goqite | [goqite](https://github.com/maragudk/goqite) with its `jobs` runner | v0.4.0 | one `bench.db` | one (its README's setup) | the int's decimal bytes inside goqite's gob job envelope | one runner per queue, limit 16; goqite's default 100 ms poll between empty receives and while all 16 slots are busy |
 | Backlite | [backlite](https://github.com/mikestefanello/backlite) | v0.8.0 | one `bench.db` | default pool, unbounded | JSON `{"N": i}` | one client with 16 x queues workers shared by every queue; dispatcher woken in process on every add |

@@ -14,8 +14,7 @@ Per-library notes read from the library sources at the versions in go.mod; the t
 
 ### VarMQ
 
-varmq and redisq are unreleased builds: varmq commit `fad1452a` (main, after goptics/varmq#200 and #207), redisq commit `ff29f0c2` (main, goptics/redisq#42 merged).
-`redis/go.mod` pins both commits as pseudo-versions. varmq has
+varmq v1.11.0 and redisq v1.6.0, pinned in `redis/go.mod`. varmq has
 one durable queue kind: the producer is `varmq.NewQueue` and the consumer is
 `varmq.NewWorker(fn, workers)` plus `WithQueue`, each over its own
 `*redisq.Queue` (`varmqProducer`, `varmqConsumer`, `redis/varmq.go`). The
