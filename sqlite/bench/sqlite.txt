@@ -2,37 +2,37 @@ goos: linux
 goarch: amd64
 pkg: github.com/goptics/benchmarks/sqlite
 cpu: 13th Gen Intel(R) Core(TM) i7-13700
-BenchmarkSQLite/Mixed1Q/ckpt1000/VarMQ-24   	       2	2332374184 ns/op	      8575 jobs/s	         4.157 walMB
-BenchmarkSQLite/Mixed1Q/ckpt1000/Goqite-24  	       2	6596999167 ns/op	      3032 jobs/s	         4.145 walMB
-BenchmarkSQLite/Mixed1Q/ckpt1000/Backlite-24         	       2	21645680989 ns/op	       924.0 jobs/s	       197.4 walMB
-BenchmarkSQLite/Mixed1Q/ckpt1000/River-24            	       2	14550621987 ns/op	      1375 jobs/s	         4.215 walMB
-BenchmarkSQLite/Mixed1Q/ckpt10000/VarMQ-24           	       2	1686358588 ns/op	     11860 jobs/s	        41.23 walMB
-BenchmarkSQLite/Mixed1Q/ckpt10000/Goqite-24          	       2	2820596200 ns/op	      7091 jobs/s	        41.22 walMB
-BenchmarkSQLite/Mixed1Q/ckpt10000/Backlite-24        	       2	68075447142 ns/op	       293.8 jobs/s	       204.9 walMB
-BenchmarkSQLite/Mixed1Q/ckpt10000/River-24           	       2	9456524780 ns/op	      2115 jobs/s	        41.25 walMB
-BenchmarkSQLite/Drain1Q/ckpt1000/VarMQ-24            	       2	1358245797 ns/op	     14725 jobs/s	         4.145 walMB
-BenchmarkSQLite/Drain1Q/ckpt1000/Goqite-24           	       2	6817875592 ns/op	      2933 jobs/s	         4.157 walMB
-BenchmarkSQLite/Drain1Q/ckpt1000/Backlite-24         	       2	17870349844 ns/op	      1119 jobs/s	       182.2 walMB
-BenchmarkSQLite/Drain1Q/ckpt1000/River-24            	       2	6192603428 ns/op	      3230 jobs/s	         4.190 walMB
-BenchmarkSQLite/Drain1Q/ckpt10000/VarMQ-24           	       2	 942285566 ns/op	     21225 jobs/s	        41.22 walMB
-BenchmarkSQLite/Drain1Q/ckpt10000/Goqite-24          	       2	4064345742 ns/op	      4921 jobs/s	        41.21 walMB
-BenchmarkSQLite/Drain1Q/ckpt10000/Backlite-24        	       2	19686616674 ns/op	      1016 jobs/s	       162.4 walMB
-BenchmarkSQLite/Drain1Q/ckpt10000/River-24           	       2	5378355781 ns/op	      3719 jobs/s	        41.28 walMB
-BenchmarkSQLite/DrainPrio/ckpt1000/VarMQ-24          	       2	 772964506 ns/op	     12937 jobs/s	         4.153 walMB
-BenchmarkSQLite/DrainPrio/ckpt1000/Goqite-24         	       2	3438300681 ns/op	      2908 jobs/s	         4.145 walMB
-BenchmarkSQLite/DrainPrio/ckpt1000/River-24          	       2	3086751718 ns/op	      3240 jobs/s	         4.499 walMB
-BenchmarkSQLite/DrainPrio/ckpt10000/VarMQ-24         	       2	 390508778 ns/op	     25608 jobs/s	        41.22 walMB
-BenchmarkSQLite/DrainPrio/ckpt10000/Goqite-24        	       2	2071291205 ns/op	      4828 jobs/s	        41.22 walMB
-BenchmarkSQLite/DrainPrio/ckpt10000/River-24         	       2	2758475320 ns/op	      3625 jobs/s	        41.39 walMB
-BenchmarkSQLite/Mixed10Q/ckpt1000/VarMQ-24           	       2	 675118556 ns/op	     29624 jobs/s	        41.35 walMB
-BenchmarkSQLite/Mixed10Q/ckpt1000/VarMQSingleFile-24 	       2	4392922048 ns/op	      4553 jobs/s	         4.244 walMB
-BenchmarkSQLite/Mixed10Q/ckpt1000/Goqite-24          	       2	9385542146 ns/op	      2131 jobs/s	         4.145 walMB
-BenchmarkSQLite/Mixed10Q/ckpt1000/Backlite-24        	       2	3755060854 ns/op	      5326 jobs/s	       246.5 walMB
-BenchmarkSQLite/Mixed10Q/ckpt1000/River-24           	       2	13976445003 ns/op	      1431 jobs/s	         4.351 walMB
-BenchmarkSQLite/Mixed10Q/ckpt10000/VarMQ-24          	       2	 191440878 ns/op	    104471 jobs/s	       386.8 walMB
-BenchmarkSQLite/Mixed10Q/ckpt10000/VarMQSingleFile-24         	       2	1417467644 ns/op	     14110 jobs/s	        41.29 walMB
-BenchmarkSQLite/Mixed10Q/ckpt10000/Goqite-24                  	       2	4284678798 ns/op	      4668 jobs/s	        41.22 walMB
-BenchmarkSQLite/Mixed10Q/ckpt10000/Backlite-24                	       2	3690747036 ns/op	      5419 jobs/s	       369.4 walMB
-BenchmarkSQLite/Mixed10Q/ckpt10000/River-24                   	       2	9197446543 ns/op	      2175 jobs/s	        41.24 walMB
+BenchmarkSQLite/Mixed1Q/ckpt1000/VarMQ-24   	       2	3119626524 ns/op	      6411 jobs/s	         4.161 walMB
+BenchmarkSQLite/Mixed1Q/ckpt1000/Goqite-24  	       2	10242464982 ns/op	      1953 jobs/s	         4.161 walMB
+BenchmarkSQLite/Mixed1Q/ckpt1000/Backlite-24         	       2	75528582656 ns/op	       264.8 jobs/s	       182.0 walMB
+BenchmarkSQLite/Mixed1Q/ckpt1000/River-24            	       2	12995437660 ns/op	      1539 jobs/s	         4.157 walMB
+BenchmarkSQLite/Mixed1Q/ckpt10000/VarMQ-24           	       2	1314163438 ns/op	     15219 jobs/s	        41.22 walMB
+BenchmarkSQLite/Mixed1Q/ckpt10000/Goqite-24          	       2	5369994832 ns/op	      3724 jobs/s	        41.22 walMB
+BenchmarkSQLite/Mixed1Q/ckpt10000/Backlite-24        	       2	35746341148 ns/op	       559.5 jobs/s	       159.7 walMB
+BenchmarkSQLite/Mixed1Q/ckpt10000/River-24           	       2	8618478404 ns/op	      2321 jobs/s	        41.22 walMB
+BenchmarkSQLite/Drain1Q/ckpt1000/VarMQ-24            	       2	1233325138 ns/op	     16216 jobs/s	         4.157 walMB
+BenchmarkSQLite/Drain1Q/ckpt1000/Goqite-24           	       2	6737778998 ns/op	      2968 jobs/s	         4.153 walMB
+BenchmarkSQLite/Drain1Q/ckpt1000/Backlite-24         	       2	26144707274 ns/op	       765.0 jobs/s	       178.6 walMB
+BenchmarkSQLite/Drain1Q/ckpt1000/River-24            	       2	6161899535 ns/op	      3246 jobs/s	         4.231 walMB
+BenchmarkSQLite/Drain1Q/ckpt10000/VarMQ-24           	       2	 685850633 ns/op	     29161 jobs/s	        41.22 walMB
+BenchmarkSQLite/Drain1Q/ckpt10000/Goqite-24          	       2	4934235042 ns/op	      4053 jobs/s	        41.22 walMB
+BenchmarkSQLite/Drain1Q/ckpt10000/Backlite-24        	       2	19223312096 ns/op	      1040 jobs/s	       119.7 walMB
+BenchmarkSQLite/Drain1Q/ckpt10000/River-24           	       2	5167021794 ns/op	      3871 jobs/s	        41.24 walMB
+BenchmarkSQLite/DrainPrio/ckpt1000/VarMQ-24          	       2	 620533564 ns/op	     16115 jobs/s	         4.149 walMB
+BenchmarkSQLite/DrainPrio/ckpt1000/Goqite-24         	       2	3454797146 ns/op	      2895 jobs/s	         4.157 walMB
+BenchmarkSQLite/DrainPrio/ckpt1000/River-24          	       2	3104938722 ns/op	      3221 jobs/s	         4.408 walMB
+BenchmarkSQLite/DrainPrio/ckpt10000/VarMQ-24         	       2	 325357352 ns/op	     30735 jobs/s	        41.23 walMB
+BenchmarkSQLite/DrainPrio/ckpt10000/Goqite-24        	       2	2726084682 ns/op	      3668 jobs/s	        41.22 walMB
+BenchmarkSQLite/DrainPrio/ckpt10000/River-24         	       2	2614423060 ns/op	      3825 jobs/s	        41.22 walMB
+BenchmarkSQLite/Mixed10Q/ckpt1000/VarMQ-24           	       2	 722696640 ns/op	     27674 jobs/s	        41.34 walMB
+BenchmarkSQLite/Mixed10Q/ckpt1000/VarMQSingleFile-24 	       2	4155981718 ns/op	      4812 jobs/s	         4.252 walMB
+BenchmarkSQLite/Mixed10Q/ckpt1000/Goqite-24          	       2	9120114003 ns/op	      2193 jobs/s	         4.145 walMB
+BenchmarkSQLite/Mixed10Q/ckpt1000/Backlite-24        	       2	3542780045 ns/op	      5645 jobs/s	       369.3 walMB
+BenchmarkSQLite/Mixed10Q/ckpt1000/River-24           	       2	13788946778 ns/op	      1450 jobs/s	         4.355 walMB
+BenchmarkSQLite/Mixed10Q/ckpt10000/VarMQ-24          	       2	 136049126 ns/op	    147006 jobs/s	       391.8 walMB
+BenchmarkSQLite/Mixed10Q/ckpt10000/VarMQSingleFile-24         	       2	1665695970 ns/op	     12007 jobs/s	        41.30 walMB
+BenchmarkSQLite/Mixed10Q/ckpt10000/Goqite-24                  	       2	4486969082 ns/op	      4457 jobs/s	        41.22 walMB
+BenchmarkSQLite/Mixed10Q/ckpt10000/Backlite-24                	       2	3794265829 ns/op	      5271 jobs/s	       369.9 walMB
+BenchmarkSQLite/Mixed10Q/ckpt10000/River-24                   	       2	8627896827 ns/op	      2318 jobs/s	        41.38 walMB
 PASS
-ok  	github.com/goptics/benchmarks/sqlite	766.272s
+ok  	github.com/goptics/benchmarks/sqlite	855.081s
