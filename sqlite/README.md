@@ -6,46 +6,47 @@ Chart: https://benchmarks.goptics.org/?id=sqlite
 
 ## Results
 
-Run of 2026-10-25: backlite v0.8.0, go-sqlite3 v1.14.28, goqite v0.4.0, River v0.49.0, sqliteq v0.3.0, varmq v1.10.0, `-benchtime=2x`, 32 rows in `bench/sqlite.txt`, ext4 over NVMe.
+Run of 2026-12-02: backlite v0.8.0, go-sqlite3 v1.14.28, goqite v0.4.0, River v0.49.0, sqliteq and varmq unreleased (sqliteq commit `b0ca4f28`, varmq commit `fad1452a`, both main), Go 1.27, `-benchtime=2x`, 32 rows in `bench/sqlite.txt`, ext4 over NVMe.
 Higher jobs/s is better; lower walMB (the peak total size of the run's WAL files) is better.
 
 | Scenario | Subject | ckpt1000 | ckpt10000 | walMB 1000 / 10000 |
 |----------|---------|---------:|----------:|-------------------:|
-| `Mixed1Q` | VarMQ | 8,575 | 11,860 | 4.2 / 41.2 |
-| `Mixed1Q` | Goqite | 3,032 | 7,091 | 4.1 / 41.2 |
-| `Mixed1Q` | Backlite | 924 | 294 | 197.4 / 204.9 |
-| `Mixed1Q` | River | 1,375 | 2,115 | 4.2 / 41.3 |
-| `Drain1Q` | VarMQ | 14,725 | 21,225 | 4.1 / 41.2 |
-| `Drain1Q` | Goqite | 2,933 | 4,921 | 4.2 / 41.2 |
-| `Drain1Q` | Backlite | 1,119 | 1,016 | 182.2 / 162.4 |
-| `Drain1Q` | River | 3,230 | 3,719 | 4.2 / 41.3 |
-| `DrainPrio` | VarMQ | 12,937 | 25,608 | 4.2 / 41.2 |
-| `DrainPrio` | Goqite | 2,908 | 4,828 | 4.1 / 41.2 |
-| `DrainPrio` | River | 3,240 | 3,625 | 4.5 / 41.4 |
-| `Mixed10Q` | VarMQ | 29,624 | 104,471 | 41.4 / 386.8 |
-| `Mixed10Q` | VarMQSingleFile | 4,553 | 14,110 | 4.2 / 41.3 |
-| `Mixed10Q` | Goqite | 2,131 | 4,668 | 4.1 / 41.2 |
-| `Mixed10Q` | Backlite | 5,326 | 5,419 | 246.5 / 369.4 |
-| `Mixed10Q` | River | 1,431 | 2,175 | 4.4 / 41.2 |
+| `Mixed1Q` | VarMQ | 6,411 | 15,219 | 4.2 / 41.2 |
+| `Mixed1Q` | Goqite | 1,953 | 3,724 | 4.2 / 41.2 |
+| `Mixed1Q` | Backlite | 265 | 560 | 182.0 / 159.7 |
+| `Mixed1Q` | River | 1,539 | 2,321 | 4.2 / 41.2 |
+| `Drain1Q` | VarMQ | 16,216 | 29,161 | 4.2 / 41.2 |
+| `Drain1Q` | Goqite | 2,968 | 4,053 | 4.2 / 41.2 |
+| `Drain1Q` | Backlite | 765 | 1,040 | 178.6 / 119.7 |
+| `Drain1Q` | River | 3,246 | 3,871 | 4.2 / 41.2 |
+| `DrainPrio` | VarMQ | 16,115 | 30,735 | 4.1 / 41.2 |
+| `DrainPrio` | Goqite | 2,895 | 3,668 | 4.2 / 41.2 |
+| `DrainPrio` | River | 3,221 | 3,825 | 4.4 / 41.2 |
+| `Mixed10Q` | VarMQ | 27,674 | 147,006 | 41.3 / 391.8 |
+| `Mixed10Q` | VarMQSingleFile | 4,812 | 12,007 | 4.3 / 41.3 |
+| `Mixed10Q` | Goqite | 2,193 | 4,457 | 4.1 / 41.2 |
+| `Mixed10Q` | Backlite | 5,645 | 5,271 | 369.3 / 369.9 |
+| `Mixed10Q` | River | 1,450 | 2,318 | 4.4 / 41.4 |
 
 VarMQ is the fastest subject in all 8 scenario and checkpoint groups.
 On `Mixed1Q` the rest follow in the order Goqite, River, Backlite at both checkpoint sizes.
-On `Drain1Q` and `DrainPrio`, River is ahead of Goqite at ckpt1000 and Goqite is ahead of River at ckpt10000; Backlite is last on `Drain1Q` at both.
+On `Drain1Q`, River is ahead of Goqite at ckpt1000 and Goqite is ahead of River at ckpt10000; Backlite is last at both.
+On `DrainPrio`, River is ahead of Goqite at both.
 On `Mixed10Q` the order after VarMQ is Backlite, VarMQSingleFile, Goqite, River at ckpt1000 and VarMQSingleFile, Backlite, Goqite, River at ckpt10000.
-At ckpt10000, jobs/s is 1.1 to 3.5 times the ckpt1000 figure for Goqite, River, VarMQ and VarMQSingleFile in every scenario.
-For Backlite, jobs/s falls from 924 to 294 on `Mixed1Q` and from 1,119 to 1,016 on `Drain1Q`, and rises from 5,326 to 5,419 on `Mixed10Q`.
-In every row with one database file except Backlite's, walMB is 4.1 to 4.5 MB at ckpt1000 and 41.2 to 41.4 MB at ckpt10000.
-Backlite's WAL peaks at 182.2 to 246.5 MB at ckpt1000 and 162.4 to 369.4 MB at ckpt10000.
-On `Mixed10Q`, ten queues in ten files (VarMQ) reach 6.5 times the jobs/s of the same ten queues in one file (VarMQSingleFile) at ckpt1000 and 7.4 times at ckpt10000.
-The ten WAL files total 41.4 and 386.8 MB, against 4.2 and 41.3 MB for the single file.
+At ckpt10000, jobs/s is 1.2 to 5.3 times the ckpt1000 figure for Goqite, River, VarMQ and VarMQSingleFile in every scenario.
+For Backlite, jobs/s rises from 265 to 560 on `Mixed1Q` and from 765 to 1,040 on `Drain1Q`, and falls from 5,645 to 5,271 on `Mixed10Q`.
+In every row with one database file except Backlite's, walMB is 4.1 to 4.4 MB at ckpt1000 and 41.2 to 41.4 MB at ckpt10000.
+Backlite's WAL peaks at 178.6 to 369.3 MB at ckpt1000 and 119.7 to 369.9 MB at ckpt10000.
+On `Mixed10Q`, ten queues in ten files (VarMQ) reach 5.8 times the jobs/s of the same ten queues in one file (VarMQSingleFile) at ckpt1000 and 12.2 times at ckpt10000.
+The ten WAL files total 41.3 and 391.8 MB, against 4.3 and 41.3 MB for the single file.
 Absolute numbers vary between runs on the same machine; compare ratios within one run.
 
 ## Subjects
 
 | Subject | Library | Version | Database files | SQLite connections | Stored payload | Consumer |
 |---------|---------|---------|----------------|--------------------|----------------|----------|
-| VarMQ | [varmq](https://github.com/goptics/varmq) with [sqliteq](https://github.com/goptics/sqliteq) | varmq v1.10.0, sqliteq v0.3.0 | one per queue (sqliteq's default) | pool of 8 per file | varmq's job JSON (`id`, `status`, `data`) | one varmq worker per queue, 16 concurrent jobs |
-| VarMQSingleFile | [varmq](https://github.com/goptics/varmq) with [sqliteq](https://github.com/goptics/sqliteq) | varmq v1.10.0, sqliteq v0.3.0 | one `bench.db` for every queue (`WithSingleFile`) | pool of 8 | as VarMQ | as VarMQ; `Mixed10Q` only |
+| VarMQ | [varmq](https://github.com/goptics/varmq) with [sqliteq](https://github.com/goptics/sqliteq) | unreleased: varmq commit `fad1452a`, sqliteq commit `b0ca4f28` | one per queue (sqliteq's default) | pool of 8 per file | varmq's job JSON (`id`, `status`, `data`, `enqueued_at`); `id` is empty, since jobs are added without a job ID | one varmq worker per queue, 16 concurrent jobs |
+| VarMQSingleFile | [varmq](https://github.com/goptics/varmq) with [sqliteq](https://github.com/goptics/sqliteq) | as VarMQ | one `bench.db` for every queue (`WithSingleFile`) | pool of 8 | as VarMQ | as VarMQ; `Mixed10Q` only |
 | Goqite | [goqite](https://github.com/maragudk/goqite) with its `jobs` runner | v0.4.0 | one `bench.db` | one (its README's setup) | the int's decimal bytes inside goqite's gob job envelope | one runner per queue, limit 16; goqite's default 100 ms poll between empty receives and while all 16 slots are busy |
 | Backlite | [backlite](https://github.com/mikestefanello/backlite) | v0.8.0 | one `bench.db` | default pool, unbounded | JSON `{"N": i}` | one client with 16 x queues workers shared by every queue; dispatcher woken in process on every add |
 | River | [River](https://github.com/riverqueue/river) with [riversqlite](https://github.com/riverqueue/river/tree/master/riverdriver/riversqlite) | v0.49.0 | one `bench.db` | one (its driver doc) | JSON `{"n": i}` | one client, 16 workers per queue, per-queue `FetchCooldown` 1 ms; completions written in batches by its completer |
@@ -80,7 +81,7 @@ River's logger is discarded.
 
 ## Running
 
-Needs Go 1.26 and a C compiler.
+Needs Go 1.27 and a C compiler.
 
 ```sh
 task sqlite:test    # vet, then every subject through a small job set

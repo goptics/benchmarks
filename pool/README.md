@@ -5,21 +5,21 @@ Charts at 24, 8 and 4 CPUs: [pool-24cpu](https://benchmarks.goptics.org/?id=pool
 
 ## Results
 
-Run of 2026-10-25, varmq v1.10.0, `-benchtime=2x`, 495 rows per file. Each file has 55 task/size/workload rows (11 groups such as `Loop10W50K` x 5 workloads), each with 9 subjects. The table counts the rows in which each subject has the lowest `ns/op`; no other subject is fastest in any row.
+Run of 2026-12-02, varmq unreleased (commit `fad1452a`, main after #207), Go 1.27, `-benchtime=2x`, 495 rows per file. Each file has 55 task/size/workload rows (11 groups such as `Loop10W50K` x 5 workloads), each with 9 subjects. The table counts the rows in which each subject has the lowest `ns/op`; no other subject is fastest in any row.
 
 | CPUs | Rows | VarMQ | Ants | ErrGroup | Gopool | BufferedPool |
 |------|------|-------|------|----------|--------|--------------|
 | 24 | 55 | 39 | 0 | 3 | 1 | 12 |
-| 8 | 55 | 33 | 0 | 8 | 0 | 14 |
-| 4 | 55 | 19 | 4 | 11 | 0 | 21 |
+| 8 | 55 | 34 | 0 | 7 | 0 | 14 |
+| 4 | 55 | 20 | 4 | 10 | 2 | 19 |
 
-On the 15 one-worker `Loop10W1` rows (5 workloads x 3 files), BufferedPool is fastest in all 15. On the four workloads other than `1Mu-1t`, the next subject (Gopool on `1u-1Mt`, VarMQ on the other three) takes 2.22x to 4.46x BufferedPool's `ns/op`. On `1Mu-1t`, VarMQ is next and takes 1.17x, 1.03x and 1.11x BufferedPool's `ns/op` at 24, 8 and 4 CPUs. On the 15 one-worker `Loop10KW1` rows, BufferedPool is fastest in 14 and Gopool in 1 (`1u-1Mt` at 24 CPUs). In every `Loop10KW1` row, the next subject takes 1.003x to 1.038x the fastest one's `ns/op`.
+On the 15 one-worker `Loop10W1` rows (5 workloads x 3 files), BufferedPool is fastest in all 15. On `1u-1Mt` the next subject is Gopool, at 1.86x to 2.19x BufferedPool's `ns/op`. On the other four workloads VarMQ is next: 3.35x to 4.72x on `100u-10Kt`, `1Ku-1Kt` and `10Ku-100t`, 1.03x to 1.13x on `1Mu-1t`. On the 15 one-worker `Loop10KW1` rows, BufferedPool is fastest in 13 and Gopool in 2 (`1u-1Mt` at 24 CPUs, `1Ku-1Kt` at 4 CPUs); the next subject takes 1.0001x to 1.23x the fastest `ns/op`, 1.06x or less in all rows but the `1Ku-1Kt` one at 4 CPUs.
 
 ## Subjects
 
 | Name | Version | What it is | Submit when the pool is full | Teardown |
 |------|---------|------------|------------------------------|----------|
-| VarMQ | v1.10.0 | [varmq](https://github.com/goptics/varmq) worker bound to an in-memory queue (`BindQueue`) | Never blocks: `q.Add` appends to an unbounded queue and signals the worker with a non-blocking send | `WaitAndStop`, then `WaitUntilStopped`: returns once no job is left and every worker has been sent a stop, without waiting for the workers to exit |
+| VarMQ | unreleased, commit `fad1452a` | [varmq](https://github.com/goptics/varmq) worker bound to an in-memory queue (`BindQueue`) | Never blocks: `q.Add` appends to an unbounded queue and signals the worker with a non-blocking send | `WaitAndStop`, then `WaitUntilStopped`: returns once no job is left and every worker has been sent a stop, without waiting for the workers to exit |
 | Ants | v2.12.1 | [ants](https://github.com/panjf2000/ants) `NewPool` with default options | `Submit` blocks until a worker is free | `ReleaseTimeout(time.Minute)`, waits for its workers to exit |
 | WorkerPool | v1.2.2 | [workerpool](https://github.com/gammazero/workerpool) | Never blocks: `Submit` enqueues the task | `StopWait`, waits for its workers |
 | Conc | v0.3.0 | [conc](https://github.com/sourcegraph/conc) `pool` with a goroutine cap | `p.Go` blocks at the cap | `Wait`, waits for its goroutines |
@@ -52,7 +52,7 @@ A producer is a goroutine. The harness spawns the producers one after another in
 | `Sleep5msLoop5` | A loop of 5 iterations that sums `i * i`, then a 5 ms sleep |
 | `Loop10K` | A loop of 10,000 iterations that sums `i * i`; pool of one only |
 
-Each loop keeps its sum: the task writes it to a package variable behind a condition that is never true, so the compiler runs the arithmetic. On the `Loop10KW1` rows, the fastest subject's `ns/op` divided by 1M tasks comes to 2.96 to 3.10 µs per task across the three files.
+Each loop keeps its sum: the task writes it to a package variable behind a condition that is never true, so the compiler runs the arithmetic. On the `Loop10KW1` rows, the fastest subject's `ns/op` divided by 1M tasks comes to 2.47 to 3.21 µs per task across the three files.
 
 | Size | Tasks |
 |------|-------|
@@ -81,7 +81,7 @@ The timed region of one op covers building the pool, spawning the producers, eve
 |------|--------------|
 | `task pool:test` | `go vet ./...` and `go test ./...` |
 | `task pool:bench` | Every benchmark once: `-benchtime=1x -benchmem -timeout 0` |
-| `task pool:txt` | Full matrix with `-benchtime=2x -benchmem -timeout 0` at `-cpu` 24, 8 and 4 into `bench/pool-24cpu.txt`, `bench/pool-8cpu.txt` and `bench/pool-4cpu.txt`; the committed files took 1282.416 s, 917.405 s and 903.669 s |
+| `task pool:txt` | Full matrix with `-benchtime=2x -benchmem -timeout 0` at `-cpu` 24, 8 and 4 into `bench/pool-24cpu.txt`, `bench/pool-8cpu.txt` and `bench/pool-4cpu.txt`; the committed files took 944.036 s, 1205.048 s and 951.214 s |
 
 Rows are named `BenchmarkTasks/<Task>W<size>/<workload>/<pool>-<cpus>`, with `W` for workers and sizes in thousands ending in `K`. `BenchmarkTasks/Loop10W50K/100u-10Kt/VarMQ-24` is the `Loop10` task on 50,000 workers, 100 producers x 10,000 tasks each, subject VarMQ, at `-cpu 24`. One slice, the pool of one worker:
 

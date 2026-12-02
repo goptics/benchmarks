@@ -1,17 +1,18 @@
 # Redis job queue benchmarks
 
-Six subjects from five Go job-queue libraries backed by Redis: [Asynq](https://github.com/hibiken/asynq), [gocraft/work](https://github.com/gocraft/work), [rmq](https://github.com/adjust/rmq), [taskq](https://github.com/vmihailenco/taskq) and VarMQ ([varmq](https://github.com/goptics/varmq) with [redisq](https://github.com/goptics/redisq): a single-instance persistent queue and a distributed queue).
+Five Go job-queue libraries backed by Redis, one subject each: [Asynq](https://github.com/hibiken/asynq), [gocraft/work](https://github.com/gocraft/work), [rmq](https://github.com/adjust/rmq), [taskq](https://github.com/vmihailenco/taskq) and VarMQ ([varmq](https://github.com/goptics/varmq) with [redisq](https://github.com/goptics/redisq)).
 Chart: https://benchmarks.goptics.org/?id=redis
 
 ## Workloads
 
 - One op of `BenchmarkDurable` moves 100,000 jobs through freshly built clients. The timed region covers building every consumer instance and, where it is separate, the producer client; the Redis connection dials; every enqueue; draining all 100,000 jobs; and stopping everything. The `FLUSHDB` before each iteration is not timed. Nothing is reused between iterations.
 - Payload: JSON `{"id": N, "t": <enqueue time in ns>, "pad": <48 zero bytes as a JSON array>}`, 136 to 140 bytes. Each library wraps it in its own envelope (see [NOTES.md](NOTES.md)).
-- `1u-100Kt` is 1 producer goroutine enqueuing 100,000 jobs one after another. `100u-1Kt` is 100 producer goroutines enqueuing 1,000 each, concurrently. All producers share one producer client. For `VarMQ` the producer is consumer instance 0's own queue, because its persistent queue wakes its worker in process.
+- `1u-100Kt` is 1 producer goroutine enqueuing 100,000 jobs one after another. `100u-1Kt` is 100 producer goroutines enqueuing 1,000 each, concurrently. All producers share one producer client, separate from the consumer instances.
 - `W<n>` is the workers per instance, passed as each library's concurrency setting.
 - `C<n>` is the number of library instances inside the same `go test` process, each with its own client and Redis connection pool. `C4` means four instances and 4 x W workers. They are not separate OS processes.
 - `Noop` runs nothing in the handler beyond the harness's duplicate check. `Sleep1ms` sleeps 1 ms, so a row is capped at C x W x 1,000 jobs/s before setup and teardown are counted.
-- `VarMQ` runs `C1` only, because its persistent queue is single-instance. `Asynq`, `GocraftWork`, `Rmq`, `Taskq` and `VarMQDistributed` run `C1` and `C4`. On the chart the `C1`, Enqueue and Latency groups leave `VarMQDistributed` out; its rows for them are in `bench/redis.txt`.
+- Every subject runs `C1` and `C4`.
+- `VarMQ` jobs are added with `Add` and no job ID (IDs are opt-in), so no outcome watch runs. redisq at its default retention writes no completed job record; failed-job records and the `:stats` counters stay on. Pushes and finishes that overlap on one queue object share a script call (up to 256), so the `100u` rows batch and the `1u` rows do not.
 - `BenchmarkEnqueue` runs the producer only, with no consumers, on the same two workloads and payload. It is timed from building the producer to its close.
 - `BenchmarkLatency` measures enqueue-to-handler latency: 1,000 jobs, one at a time, on one instance with 10 workers. Job i+1 is enqueued only after job i reached the handler, with a 10 s limit per job. Each sample is the time from just before the enqueue call to handler entry, so it includes the enqueue round trip. p50, p99 and max are over all samples of the row's iterations: 2,000 samples at `-benchtime=2x`.
 - A `Durable` row fails if the 100,000 unique jobs are not all handled within 5 minutes, an enqueue fails, or any job is delivered more than once. Duplicates are counted after every consumer instance has stopped, so a redelivery during shutdown counts too. A `Latency` row fails on any delivery of a job other than the one just enqueued. `TestSubjects` (`task redis:test`) runs the same checks.
@@ -19,54 +20,53 @@ Chart: https://benchmarks.goptics.org/?id=redis
 
 ## Results
 
-Run of 2026-10-25: varmq v1.10.0, redisq v1.5.0, `-benchtime=2x`, Redis 7.2 pinned to one core, 150 rows in `bench/redis.txt`.
+Run of 2026-12-02: varmq and redisq unreleased (varmq commit `fad1452a`, redisq commit `ff29f0c2`, both main), Go 1.27, `-benchtime=2x`, Redis 7.2 pinned to one core, 135 rows in `bench/redis.txt`.
 
 `C1`: jobs/s, `Noop` task, one library instance.
 
 | Row | VarMQ | Asynq | Rmq | Taskq | GocraftWork |
 |---|---:|---:|---:|---:|---:|
-| NoopW10C1 / 1u-100Kt | 21,968 | 15,806 | 35,129 | 19,031 | 25,428 |
-| NoopW10C1 / 100u-1Kt | 41,816 | 17,823 | 29,616 | 34,434 | 48,917 |
-| NoopW100C1 / 1u-100Kt | 20,812 | 15,096 | 35,708 | 18,448 | 25,731 |
-| NoopW100C1 / 100u-1Kt | 59,898 | 17,744 | 28,521 | 34,499 | 44,775 |
-| NoopW1000C1 / 1u-100Kt | 21,157 | 17,710 | 34,621 | 16,351 | 25,147 |
-| NoopW1000C1 / 100u-1Kt | 58,308 | 18,954 | 30,010 | 27,197 | 40,255 |
+| NoopW10C1 / 1u-100Kt | 18,820 | 15,739 | 29,329 | 17,521 | 25,603 |
+| NoopW10C1 / 100u-1Kt | 40,814 | 15,725 | 25,620 | 34,429 | 48,242 |
+| NoopW100C1 / 1u-100Kt | 17,140 | 15,146 | 25,779 | 17,091 | 24,236 |
+| NoopW100C1 / 100u-1Kt | 115,905 | 16,724 | 26,919 | 33,930 | 43,912 |
+| NoopW1000C1 / 1u-100Kt | 16,185 | 15,327 | 30,291 | 16,309 | 26,374 |
+| NoopW1000C1 / 100u-1Kt | 139,974 | 15,813 | 29,853 | 27,627 | 38,119 |
 
 Rmq leads every single-producer row; at 100 producers GocraftWork leads at W10 and VarMQ at W100 and W1000.
 
 `C4`: jobs/s, `Noop` task, four library instances.
 
-| Row | Asynq | VarMQDistributed | Rmq | Taskq | GocraftWork |
+| Row | VarMQ | Asynq | Rmq | Taskq | GocraftWork |
 |---|---:|---:|---:|---:|---:|
-| NoopW10C4 / 1u-100Kt | 12,961 | 22,270 | 31,231 | 11,085 | 25,078 |
-| NoopW10C4 / 100u-1Kt | 17,397 | 54,371 | 60,003 | 18,989 | 47,484 |
-| NoopW100C4 / 1u-100Kt | 13,246 | 22,371 | 30,557 | 10,603 | 25,473 |
-| NoopW100C4 / 100u-1Kt | 17,670 | 64,352 | 59,094 | 15,898 | 42,707 |
-| NoopW1000C4 / 1u-100Kt | 12,553 | 22,215 | 27,712 | 7,868 | 23,676 |
-| NoopW1000C4 / 100u-1Kt | 19,361 | 64,171 | 50,903 | 11,103 | 36,269 |
+| NoopW10C4 / 1u-100Kt | 16,526 | 12,413 | 27,531 | 10,230 | 23,448 |
+| NoopW10C4 / 100u-1Kt | 68,579 | 18,626 | 51,642 | 17,180 | 44,238 |
+| NoopW100C4 / 1u-100Kt | 17,943 | 13,934 | 26,617 | 9,982 | 26,212 |
+| NoopW100C4 / 100u-1Kt | 135,653 | 20,175 | 58,246 | 16,055 | 40,703 |
+| NoopW1000C4 / 1u-100Kt | 17,936 | 15,642 | 26,046 | 7,594 | 14,994 |
+| NoopW1000C4 / 100u-1Kt | 100,963 | 22,203 | 52,572 | 11,738 | 30,156 |
 
-Rmq leads every single-producer row; at 100 producers Rmq leads at W10 and VarMQDistributed at W100 and W1000.
+Rmq leads every single-producer row and VarMQ every 100-producer row.
 
 `Sleep1ms` rows are capped at C x W x 1,000 jobs/s and are on the chart and in `bench/redis.txt`.
 
-Enqueue only (`BenchmarkEnqueue`, jobs/s, highest first): at one producer VarMQ 34,858, Rmq 31,877, GocraftWork 31,027, VarMQDistributed 28,348, Asynq 25,440, Taskq 24,157; at 100 producers GocraftWork 204,753, Rmq 200,161, Taskq 196,154, VarMQ 195,120, VarMQDistributed 141,995, Asynq 116,778.
+Enqueue only (`BenchmarkEnqueue`, jobs/s, highest first): at one producer Rmq 28,921, GocraftWork 25,013, Taskq 24,945, Asynq 22,641, VarMQ 19,613; at 100 producers VarMQ 666,392, Rmq 197,334, GocraftWork 196,789, Taskq 190,722, Asynq 120,414.
 
 Enqueue-to-handler latency (`BenchmarkLatency`, ms, lowest p50 first):
 
 | Subject | p50 | p99 | max |
 |---|---:|---:|---:|
-| VarMQ | 0.05779 | 0.1332 | 0.3464 |
-| Taskq | 0.06198 | 0.1505 | 0.5029 |
-| VarMQDistributed | 0.06760 | 0.1620 | 1.161 |
-| GocraftWork | 0.08176 | 0.4244 | 10.47 |
-| Rmq | 1.251 | 2.440 | 6.231 |
-| Asynq | 998.0 | 1491 | 1501 |
+| Taskq | 0.06496 | 0.1362 | 1.883 |
+| VarMQ | 0.07209 | 0.1540 | 1.576 |
+| GocraftWork | 0.1799 | 0.5658 | 10.75 |
+| Rmq | 1.464 | 3.098 | 5.392 |
+| Asynq | 992.9 | 1492 | 1500 |
 
 Asynq sleeps 0.5 to 1.5 s after an empty poll, and its numbers are that sleep.
-Rmq sleeps 1 ms after every fetch pass, which puts its p50 at 1.251 ms.
+Rmq sleeps 1 ms after every fetch pass, which puts its p50 at 1.464 ms.
 Taskq's fetcher blocks in `XREADGROUP`, so the producer's `XADD` wakes it directly.
-VarMQ's `Add` wakes its worker in the same process, which then pops the job with one script.
-VarMQDistributed's enqueue script publishes a wake to one idle consumer.
+VarMQ's push script publishes a wake to an idle consumer, which then pops the job with one script.
+The p50 of the sub-millisecond subjects moves between runs on this machine. Taskq measured 0.062 ms on 2026-10-25, 0.118 ms on 2026-11-19 and 0.065 ms here, with the same code. VarMQ measured 0.075 to 0.146 ms across five runs of the 2026-11-19 build. Do not rank these three subjects from one run.
 
 Every row's setup and teardown are timed. In `C4` rows the four instances are stopped one after another, so Asynq and Taskq pay their idle poll up to four times.
 
@@ -76,8 +76,7 @@ Full run: `bench/redis.txt`.
 
 | Subject (chart name) | Library | Version | Instances | Wake | Consumer round trips per job |
 |---|---|---|---|---|---|
-| VarMQ | [goptics/varmq](https://github.com/goptics/varmq) with [goptics/redisq](https://github.com/goptics/redisq) | varmq v1.10.0, redisq v1.5.0, [go-redis](https://github.com/redis/go-redis) v9.23.0 | 1 | push in-process | 1 ack pipeline per job + 1 pop script per up to 64 jobs |
-| VarMQDistributed | [goptics/varmq](https://github.com/goptics/varmq) with [goptics/redisq](https://github.com/goptics/redisq) | varmq v1.10.0, redisq v1.5.0, [go-redis](https://github.com/redis/go-redis) v9.23.0 | 1 and 4 | push to one idle consumer plus a 1 s nudge | 1 ack pipeline per job + 1 pop script per up to 64 jobs |
+| VarMQ | [goptics/varmq](https://github.com/goptics/varmq) with [goptics/redisq](https://github.com/goptics/redisq) | unreleased: varmq commit `fad1452a`, redisq commit `ff29f0c2`; [go-redis](https://github.com/redis/go-redis) v9.23.0 | 1 and 4 | push: the enqueue script publishes to idle consumers; 1 s nudge as a safety net | 1 pop script per up to 64 jobs + 1 settle script per up to 256 jobs (1 + 1 when nothing overlaps) |
 | Asynq | [hibiken/asynq](https://github.com/hibiken/asynq) | v0.26.0 with [go-redis](https://github.com/redis/go-redis) v9.23.0 | 1 and 4 | poll 0.5-1.5 s | 2 |
 | Rmq | [adjust/rmq](https://github.com/adjust/rmq) | v5.2.0 with [go-redis](https://github.com/redis/go-redis) v9.23.0 | 1 and 4 | poll 1 ms | 2 |
 | Taskq | [vmihailenco/taskq](https://github.com/vmihailenco/taskq) | v3.2.9 with [go-redis](https://github.com/redis/go-redis) v8.11.5 | 1 and 4 | blocking XREADGROUP | 2 + 1 per 10 jobs |

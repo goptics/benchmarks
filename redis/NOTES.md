@@ -6,19 +6,26 @@ Per-library notes read from the library sources at the versions in go.mod; the t
 
 | Subject | Ack on hot path | Wake mechanism | Idle wait | Round trips per job | Serialization | Pool size | Forced settings |
 |---------|-----------------|----------------|-----------|---------------------|---------------|-----------|-----------------|
-| VarMQ (persistent) | one pop script per up to k jobs (`listAckPop`, `redisq/queue.go`: `HMGET` guard, `LRANGE`+`LTRIM`, `HSET`, `ZADD` deadline, `ZADD` heartbeat, `LLEN`; `LPOP` variant at k = 1), then one `HDEL`+`ZREM` pipeline per job (`Queue.Acknowledge`): 2 round trips per job at k = 1, falling toward 1 as k grows; k = 64 is the upper bound, not the expected value | in-process: `Add` pokes the ready hint and signals the event loop (`persistentQueue.Add`, `varmq/persistent.go`); no polling on the hot path | 1 `LLEN` per second while the hint is dry (`resync`, `varmq/source.go`), so a second process's adds would be seen up to 1 s late; the subject runs 1 instance | consumer side 1 ack pipeline per job plus 1 pop script per k jobs, k = the free slots at each wake, at most min(workers, 64), sized by `popLen`; the first pass asks for the full credit and pops what is queued, later passes ask for what finished since (not measured); producer side 1 (`RPUSH`); not per job: 1 sweep script per second per queue object | `varmq.Job` JSON (`{id, status, data}`) wrapping the payload | `poolSize(workers)` via `pool_size` in the URL; acks use go-redis's pipeline pool, up to 10 at a time, the rest spill to the main pool | `concurrency = workers` (`varmq.NewWorker(fn, workers)`, `redis/varmq.go`), queue key `bench`, `WithAutoRun(false)` on the Enqueue-only producer; defaults kept: visibility timeout 5 min, heartbeat timeout 30 s, dedup window 5 min |
+| VarMQ | one pop script per up to k jobs (`listAckPop`, `redisq/queue.go`: `TIME`, `HMGET` guard, one `EXISTS` for the pause and cancel gates, `LRANGE`+`LTRIM`, `HSET` in-flight, `ZADD` deadline, `HSET` start time, `ZADD` heartbeat, `LLEN`; `listAckPopOneLen` with `LPOP` at k = 1), then one settle script per m jobs (`redisq/finishbatch.go`): `settleOne` for a lone finish (`HGET` x2, `TIME`, `ZREM` x3, `HDEL` x3, `HINCRBY`), `settleBatch` for the finishes that overlap on one `Queue` object, up to 256 per call; no completed Job Record is written (completed retention not set) | push to one idle consumer per waiting item: the push script `SPOP`s `redisq:fifo:{bench}:idle` and `PUBLISH`es `enqueued` on `redisq:fifo:{bench}:wake:<id>` (`wakeFn`, `redisq/notification.go`); a 1 s `nudge` script per consumer re-delivers `enqueued` while items wait; sweep and `Close` wake for what they requeue | no polling on the hot path; the 1 s `nudge` script per consumer is a safety net for lost wakes; sweep script every 1 s per `Queue` object, the producer's included, and `trimScript` every 60th sweep; go-redis pub/sub `PING` every 3 s idle (`pubsub.go`, `initHealthCheck`) | consumer side 1 pop script per k jobs plus 1 settle script per m jobs: k = the free slots at each wake, at most min(workers, 64), sized by `popLen`; m = the finishes that overlap, at most min(workers, 256); producer side 1 push script per g jobs (`listPushWakeN`), g = the `Add` calls that overlap on the producer's `Queue` object, at most min(producers, 256), so 1 with one producer; 3 `EVALSHA` per job at g = k = m = 1, fewer as they grow (not measured) | varmq job envelope JSON (`{id, status, data, enqueued_at}`, `jobView` in `varmq/job.go`) wrapping the payload; `id` is empty | `poolSize(workers)` via `pool_size` in the URL, `poolSize(0)` for the producer; every hot-path call is a script on the main pool, no pipeline; pub/sub uses go-redis's own pub/sub pool | `concurrency = workers` (`varmq.NewWorker(fn, workers)`, `redis/varmq.go`), queue key `bench` (Redis key `redisq:fifo:{bench}`), `Add` with no job ID; defaults kept: visibility timeout 5 min, heartbeat timeout 30 s, completed retention not set (-1), failed retention 10000 for 7 days, dedup window 5 min (not used without a job ID) |
 | Asynq | `EVALSHA` Lua scripts: dequeue (`RPOPLPUSH` pending to active, `HSET`/`HDEL`, `ZADD` lease, `HGET`), then done (`LREM`, `ZREM`, `DEL`, `INCR`/`GET`/`INCR`), 2 round trips | polling: no blocking pop, no push wake | `time.Sleep(TaskCheckInterval/2 + rand.N(TaskCheckInterval))` on an empty queue, `TaskCheckInterval` default 1 s, so 0.5 to 1.5 s; idle `Shutdown` waits out the current sleep | 2 consumer-side, 1 producer-side (plus 1 `SADD` per client) | protobuf `TaskMessage` wrapping the JSON payload, in a task hash | `poolSize(workers)` via `RedisClientOpt.PoolSize` | queue `bench`; defaults kept: retry 25, timeout 30 min, lease 30 s, no retention |
-| VarMQDistributed | same pop script and ack pipeline as VarMQ, with the consumer id so a short pop on an empty queue joins `bench:idle` in the same script | push to one consumer per item: the enqueue script `SPOP`s `bench:idle` and `PUBLISH`es `enqueued` on `bench:wake:<id>` (`listPushWake`, `redisq/distributed.go`); a 1 s `nudge` script per consumer re-delivers `enqueued` while items wait; sweep and `Close` wake for what they requeue | no polling on the hot path; the 1 s `nudge` script per consumer is a safety net for lost wakes; sweep script every 1 s per queue object; go-redis pub/sub `PING` every 3 s idle (`pubsub.go`, `initHealthCheck`) | consumer side 1 ack pipeline per job plus 1 pop script per k jobs, as VarMQ; producer side 1 script per job (`RPUSH` plus the wakes) | `varmq.Job` JSON wrapping the payload | `poolSize(workers)` via `pool_size` in the URL, `poolSize(0)` for the producer; pub/sub uses go-redis's own pub/sub pool; acks use its pipeline pool, up to 10 at a time, the rest spill to the main pool | `concurrency = workers` (`varmq.NewWorker(fn, workers)`, `redis/varmq_distributed.go`), queue key `bench`; defaults kept: visibility timeout 5 min, heartbeat timeout 30 s, dedup window 5 min |
 | Rmq | `LREM unacked 1 <payload>` per job (`redisDelivery.Ack`, `delivery.go`), 1 round trip; fetch is one `RPOPLPUSH` ready to unacked per job (`consumeBatch`, `queue.go`) | polling only: no blocking pop, no push | `time.Sleep(jitteredDuration(pollDuration))` after every fetch pass, +/-10% (0.9 to 1.1 ms at our setting), not only when empty; no back-off found in `consume` | 2 consumer-side (`RPOPLPUSH`, `LREM`) plus 1 `LLEN` per pass, 1 producer-side (`LPUSH`) | plain string payload (the JSON) | `poolSize(workers)` on our go-redis client (rmq does not create it) | poll duration 1 ms and prefetch limit `max(1000, 2*workers)`: rmq has no default for either; the prefetch follows `example/consumer/main.go` in rmq v5.2.0 (`prefetchLimit = 1000`), raised to 2 x workers because rmq's `README.md` says the prefetch limit should always be greater than the number of consumers; the poll duration is 1 ms rather than the example's 100 ms because `consume` sleeps it after every batch, which capped a connection near prefetch / 0.1 s (about 10,000 jobs/s; the first run measured 5.9k to 10.3k at C1); queue `bench`, tag `bench`; no cleaner |
 | Taskq | `XACK`, then `XDEL`, run separately by the worker after the handler (`Queue.Delete`, `redisq/queue.go`), 2 round trips | blocking: `XREADGROUP ... BLOCK` by one fetcher per instance, woken by `XADD` | `WaitTimeout` 1 s: `redisq.NewQueue` sets it before the 10 s default in `QueueOptions.Init`; workers re-check an empty buffer every 1 s; 3 scheduler loops per queue sleep 1 to 1.5 s between passes; `Stop` waits out the fetcher's current block (up to 1 s) | 2 consumer-side (`XACK`, `XDEL`) plus 1 `XREADGROUP` per up to 10 jobs, 1 producer-side (`XADD`) | msgpack `Message` holding msgpack args holding the JSON payload as bytes, in the stream field `body` | `poolSize(workers)` on our go-redis v8 client (`Options.PoolSize`) | `MinNumWorker = MaxNumWorker = workers` (disables autotune, so one fetcher); defaults kept (all in `QueueOptions.Init`, `queue.go`, except as noted): `ReservationSize` 10, `BufferSize` = `ReservationSize`, `ReservationTimeout` 5 min, `WaitTimeout` 1 s (`redisq.NewQueue`, `redisq/queue.go`), retry limit 64 (`TaskOptions.init`, `task.go`); queue `bench`, task `bench`; handler always returns nil |
 | GocraftWork | `LREM <inprogress> 1 <raw job>` in a `MULTI`/`EXEC` with `DECR lock` and `HINCRBY lock_info` (`removeJobFromInProgress`, `worker.go`), after the handler, 1 round trip; fetch is one Lua script (`redisLuaFetchJob`, `redis.go`) doing `RPOPLPUSH` to a per-pool in-progress list, 1 round trip | polling only: no blocking pop, no push | per-worker backoff `{0, 10, 100, 1000, 5000}` ms after consecutive empty fetches, reset to 0 by a job (`sleepBackoffsInMilliseconds`, `worker.loop`, `worker.go`); `Stop` does not wait out a sleep; other loops: observer 1 s per worker, heartbeat 5 s, requeuers 1 s, reaper first at 10 s then every 10 min, periodic enqueuer 2 min | 2 consumer-side (fetch script, `MULTI`/`EXEC`) plus 1 script per idle poll, 1 producer-side (`LPUSH`; plus at least 1 `SADD` per `Enqueuer`, one per concurrent first enqueue (8 and 10 seen in two runs with 100 producers), and again every 300 s) | JSON `Job` whose `args.p` holds the JSON payload as a string | `poolSize(workers)` for redigo `MaxActive` and `MaxIdle`, `Wait: true` (our choice) | none beyond pool size; `MaxFails` 4 and priority 1 stay at their defaults (`applyDefaultsAndValidate`, `worker_pool.go`) and are not reached because the handler returns nil; namespace `bench`, job `bench`; `logError` prints to stdout (`log.go`) and cannot be redirected |
 
-### VarMQ (persistent)
+### VarMQ
 
-Library versions `varmq v1.10.0` and
-`redisq v1.5.0`.
+varmq and redisq are unreleased builds: varmq commit `fad1452a` (main, after goptics/varmq#200 and #207), redisq commit `ff29f0c2` (main, goptics/redisq#42 merged).
+`redis/go.mod` pins both commits as pseudo-versions. varmq has
+one durable queue kind: the producer is `varmq.NewQueue` and the consumer is
+`varmq.NewWorker(fn, workers)` plus `WithQueue`, each over its own
+`*redisq.Queue` (`varmqProducer`, `varmqConsumer`, `redis/varmq.go`). The
+Redis key is `redisq:fifo:{bench}` (`queues.key`, `redisq/queues.go`); the
+keys named `:<suffix>` below are `redisq:fifo:{bench}:<suffix>` (`newQKeys`,
+`redisq/queue.go`).
 
-- Dequeue: `bind` (`varmq/source.go`) sees that `*redisq.Queue` implements
+- Dequeue: `WithQueue` (`varmq/worker_binder.go`) sees `IAcknowledgeable`
+  and calls `bindDurable` (`varmq/durable_queue.go`). `bind`
+  (`varmq/source.go`) sees that `*redisq.Queue` implements
   `IBatchAcknowledgeable` (`varmq/interface.go`; `DequeueBatchWithAckIds` in
   `redisq/queue.go`), so the worker's source is a `batchAckSource` and its
   manager a `creditManager` (`varmq/source_manager.go`). On every wake the
@@ -29,112 +36,195 @@ Library versions `varmq v1.10.0` and
   `DequeueBatchWithAckIds` call. It pops nothing when the hint is dry or no
   worker is free. `dequeueBatch` (`redisq/queue.go`) runs one Lua script
   with `EVALSHA` (`Script.Run` in `go-redis/v9/script.go`, `EVAL` once on
-  `NOSCRIPT`): `listAckPop` when it wants 2 or more items (`HMGET` of the
-  reservation's ack ids as a re-send guard, `LRANGE`+`LTRIM`, `HSET` on
-  `bench:nacked`, `ZADD` on `bench:timeouts` with a deadline from Redis
-  `TIME`, `ZADD` on `bench:heartbeats`, `LLEN` for the reply), or the leaner
-  `listAckPopOneLen` (`HGET` guard, `LPOP`, `HSET`, `ZADD`, `ZADD`, `LLEN`)
-  when it wants one. How many it wants is `min(free workers, 64, popLen)`
-  capped at `maxPop` 1000: redisq sizes each call by what the last one left
-  in the queue or, once the queue emptied, by the run taken since it was
-  last seen empty (`popLen` and `popRun` in `dequeueBatch`), so 64 is the
-  cap that binds here. Each popped job goes straight to its own pool goroutine
-  (`node.Value.Send` in `dispatchCredit`); nothing is buffered. One pop is
-  in flight at a time per worker, since the event loop runs `dispatchCredit`
-  serially; acks run from the pool goroutines concurrently. A pop that
-  comes up short, or a full one that empties the queue, marks the source dry
-  (`fetch`, `varmq/source.go`), and the next `Add` or resync pokes it.
-- Enqueue: `persistentQueue.Add` (`varmq/persistent.go`) calls `enqueue`
-  (`varmq/interface.go`), which takes the plain `Enqueue` path because the
-  default `jobIdGenerator` returns `""` (`defaultConfig`, `varmq/config.go`),
-  so `EnqueueOnce` and the dedup window are never used. `Queue.Enqueue`
-  (`redisq/queue.go`) is one `RPUSH`, not a pipeline: the queue expiration
-  is 0. `Add` then pokes the source's ready hint and signals the event loop
-  (`poke`, `notifyToPullNextJobs`).
-- Ack: `job.closeOnce` calls `job.acknowledge` (`varmq/job.go`), which calls
-  `Queue.Acknowledge` (`redisq/queue.go`): one `HDEL`+`ZREM` pipeline, 1
-  round trip per job, run by the pool goroutine right after the handler
-  returns (`initPoolNode`, `varmq/worker_pool.go`). The ack runs synchronously
-  in that goroutine, and the worker slot is freed only after it returns
-  (`busyWorkers` decremented, then `finishJobs` and `notifyToPullNextJobs`),
-  which is why the next pop's size tracks completions. Acks are not batched.
-  The ack id is `<prefix>:<reservation>:<index>`, the prefix 128 random bits
-  per `Queue` object (`newID`, `ackIDOf`).
-- Wake: in process, no polling on the hot path. `Add` pokes and signals,
-  `Start` (`varmq/worker_lifecycle.go`) signals, `bind` signals once when
-  the queue is bound, and a pool goroutine signals after each job
-  (`initPoolNode`). The signal is a non-blocking send on a channel of capacity
-  1 (`notifyToPullNextJobs`, `eventLoopSignalCap` in `varmq/worker.go`), so
-  signals coalesce. No per-job `LLEN`: `creditManager.Len` returns the ready
-  hint (`batchAckSource.ready`, no I/O), and the credit branch of the event
-  loop never calls `worker.pending`.
-- No mutex across Redis calls on the hot path: the v1.5.0 `Queue` keeps its
-  config in atomics (the `Queue` struct, `redisq/queue.go`) and holds no
-  lock around a command, script or pipeline, so adds, pops and acks from
-  many goroutines run concurrently. The Redis calls under a lock are at
-  Close only: varmq's `Wait` (`varmq/worker_wait.go`) holds `w.mx` while
-  `NumPending` runs its `LLEN`, and `Queue.Close` runs `releaseScript`
-  inside its `closeOnce` `sync.Once` (`redisq/queue.go`).
-- Idle wait: when the source is dry it arms a 1 s resync (`markDry`,
-  `armResync`, `resync` in `varmq/source.go`): one `Queue.Len` (`LLEN`) per
-  second while the worker is active, the hint is dry and this is its only
-  source; it pokes if items wait. That is how a second process's adds would
-  be found, up to 1 s late; the harness keeps this subject at 1 instance,
-  where the producer is the consumer's own `Add` (`varmqConsumer`,
-  `redis/varmq.go`).
-- Round trips per job, consumer side: 1 ack pipeline per job plus 1 pop
-  script per k jobs, where k is the free slots at each wake, at most
-  `min(workers, 64)` and further limited by `popLen`. The first pass, with
-  every worker idle, asks for the full credit (up to 10 at W10, up to 64 at
-  W100 and W1000) and pops what is queued, one or a few jobs with the `1u`
-  workload; later passes ask for what finished since the last one, because
-  signals coalesce and a slot is freed only after the handler and its ack
-  return (`dispatchCredit`, `initPoolNode`). On `Sleep1ms` at W10 k is
-  likely nearer 1 than 10, an estimate that assumes pop and ack round-trip
-  times, not only the code; with a trickle k is 1, 2 round trips per job.
-  Not measured. Producer side: 1 per job (`RPUSH`). Not per job: the background
-  work below.
-- Not per job: `newQueue` (`redisq/queue.go`) runs `RequeueNackedItems`
-  once and starts `sweep`, one `tickScript` per second per `Queue` object,
-  which requeues items past their visibility deadline, renews this object's
-  heartbeat and requeues the items of owners whose heartbeat ran out
-  (`tickBody`). It also calls `PUBSUB NUMSUB` for each live owner's wake
-  channel and ignores the result here, since only a distributed owner has a
-  presence row. In the end-to-end runs the producer is the consumer's own
-  `Queue` object (`varmqConsumer`, `redis/varmq.go`), so one sweep runs;
-  `BenchmarkEnqueue`'s producer (`varmqProducer`) is a separate object with
-  its own. Heartbeats are on by default: `SetHeartbeatTimeout` defaults to
-  30 s (`newQueueBase`), and each pop that hands out items beats inside its
-  script (`beatFn`), so no extra round trip. The adapter sets neither the
-  heartbeat nor the visibility timeout, which stays at 5 min (`newQueueBase`).
+  `NOSCRIPT`): `listAckPop` when it wants 2 or more items (`TIME`, `HMGET`
+  of the reservation's ack ids on `:nacked` as a re-send guard, one `EXISTS`
+  of `:paused` and `:cancelled` for the pause and cancel gates (`pauseGate`,
+  `redisq/pause.go`), `LRANGE`+`LTRIM`, `HSET` on `:nacked`, `ZADD` on
+  `:timeouts` with a deadline from `TIME`, `HSET` of the start time on
+  `:started`, `ZADD` on `:heartbeats`, `LLEN` for the reply), or the leaner
+  `listAckPopOneLen` (`TIME`, `HGET` guard, `EXISTS`, `LPOP`, `HSET`,
+  `ZADD`, `HSET`, `ZADD`, `LLEN`) when it wants one. A pop that leaves the
+  queue empty with fewer items than the caller's free slots also `SADD`s the
+  consumer to `:idle` in the same script (`reply` in `popHead`). How many it
+  wants is `min(free workers, 64, popLen)`; redisq's own cap `maxPop` 1000
+  is never reached behind `maxCredit`. redisq sizes each call by what the
+  last one left in the queue or, once the queue emptied, by the run taken
+  since it was last seen empty (`popLen` and `popRun` in `dequeueBatch`;
+  `popLen` starts at `maxPop`, so the first call asks for the full credit).
+  Each popped job goes straight to its own pool goroutine (`node.Value.Send`
+  in `dispatchCredit`); nothing is buffered. One pop is in flight at a time
+  per worker, since the event loop runs `dispatchCredit` serially. After a
+  pop the source stays ready while the reply says items remain, and after a
+  full pop until the next pop finds otherwise, so `dispatchCredit` signals
+  itself and the next pass with a free slot pops again; a short pop on an
+  empty queue marks the source dry (`fetch`, `markDry` in
+  `varmq/source.go`) and the next wake pokes it. The ack id is
+  `<prefix>:<reservation>:<index>` (`ackIDOf`), the prefix 52 chars from
+  `crypto/rand` per `Queue` object (`newOwnerID`).
+- Enqueue: `durableQueue.Add` (`varmq/durable_queue.go`) calls
+  `durableBase.add`. `loadJobConfigs` takes the job ID from the default
+  `jobIdGenerator`, which returns `""` (`defaultConfig`, `varmq/config.go`),
+  and the adapter passes no `WithJobId`, so the job has no ID: `add` calls
+  no `WatchOutcome`, `enqueue` (`varmq/interface.go`) takes the plain
+  `Enqueue` path, so `EnqueueOnce` and the dedup window are never used, and
+  `Add` returns a detached handle (`detachedJob`, `varmq/remote_job.go`,
+  ended at once with `ErrDetached`). `Queue.Enqueue` (`redisq/queue.go`)
+  checks the bytes (`pushData`, `luaDecodable`) and queues them on a group
+  commit (`group.do`, `redisq/group.go`): the caller that finds the group
+  idle runs `pushBatch` (`redisq/pushbatch.go`) for what is queued, up to
+  `maxPushBatch` 256 items and `maxGroupBytes` 4 MiB per call, and items
+  that arrive while a call is in flight go together in the next one. There
+  is no timer: a lone push runs at once. `pushBatch` runs one
+  `listPushWakeN` script with `EVALSHA`: one `RPUSH` of every item,
+  `HINCRBY submitted` on `:stats`, then `wake` (see Wake). No `PEXPIRE`: the
+  queue expiration is 0. A lone push runs the same script with one item.
+  With one producer goroutine (`1u-100Kt`, `Latency`) every call carries one
+  job; with 100 (`100u-1Kt`) they share the producer's one `Queue` object
+  and a call carries up to 100.
+- Ack (settle): `initPoolNode` (`varmq/worker_pool.go`) calls `j.Close`
+  right after the handler returns; `closeOnce` calls `acknowledge`
+  (`varmq/job.go`), which calls `Queue.Acknowledge` (`redisq/queue.go`) and
+  that `finish` (`redisq/finishbatch.go`), a second group commit: the
+  finishes of one `Queue` object that overlap go in one call, up to
+  `maxFinishBatch` 256. `settle` runs `settleOne` for a lone finish
+  (`settleLone`): `HGET` on `:nacked`, `HGET` on `:started`, `TIME`, `ZREM`
+  on `:failed`, `HDEL` on `:jobs`, `HDEL` on `:nacked`, `ZREM` on
+  `:timeouts`, `HDEL` on `:started`, `ZREM` on `:cancelled`,
+  `HINCRBY completed` on `:stats`. For 2 or more it runs `settleBatch`: the
+  same steps with one command per key for the whole batch (`HMGET` x2, the
+  `ZREM`s and `HDEL`s with every id, one `HINCRBY`), plus one `HDEL` on
+  `:prio`. No completed Job Record is written: `keepCompleted` defaults to
+  -1, "not set" (`defaultKeepCompleted`, `redisq/queue.go`), so the `HSET`
+  on `:jobs` and `ZADD` on `:completed` are skipped and the script's own
+  `trim` returns at once (`trimFn`, `keep < 0`). No outcome is published:
+  the envelope's id is empty. The script does not decode the item either:
+  the pop kept a hint for it (`itemHint`, `hintMap` in
+  `redisq/finishbatch.go`). Failed records are kept by default (10000 for 7
+  days, `SetFailedRetention` in `newQueueBase`), but `Reject` is reached
+  only when the handler panics (`NewWorker`, `varmq/main.go`). The ack runs
+  synchronously in the pool goroutine and returns only after Redis ran its
+  call; the worker slot is freed after that
+  (`freePoolNode`, `busyWorkers` decremented, then `finishJobs` and
+  `notifyToPullNextJobs`), which is why the next pop's size tracks
+  completions.
+- Wake: push over pub/sub, to one idle consumer per waiting item. Every
+  `Queue` object subscribes at construction (`start`, `redisq/queue.go`) to
+  its own wake channel `redisq:fifo:{bench}:wake:<ackPrefix>` and to
+  `redisq:fifo:{bench}:control`, on one pub/sub connection, and
+  `Notification.Start` (`redisq/notification.go`) runs the reader goroutine
+  and `nudgeLoop`. `bindDurable` calls `subscribeQueue`
+  (`varmq/worker_binder.go`) because the queue is `ISubscribable`: it marks
+  the source subscribed and registers a handler that pokes the ready hint
+  and signals the event loop. The signal is a non-blocking send on a channel
+  of capacity 1 (`notifyToPullNextJobs`, `eventLoopSignalCap` in
+  `varmq/worker.go`), so signals coalesce. `Notification.Subscribe` makes
+  the object a consumer and `SADD`s it to `:idle` (`markIdle`). In the push
+  script `wake` (`wakeFn`) `SPOP`s `:idle` and `PUBLISH`es `enqueued` on
+  that member's wake channel, up to once per item waiting after the push
+  (the count is the `RPUSH` reply, the list length), stopping when the set
+  runs out; an id whose `PUBLISH` reaches no subscriber does not count. A
+  woken consumer is out of `:idle` until a pop of its own comes up short on
+  an empty queue, or `nudge` or `lenIdle` puts it back. The producer is a
+  separate `Queue` object, so every wake goes through Redis: the producer
+  handle has no worker, and its `durableBase.wake` does nothing. A job
+  finishing signals the event loop too (`initPoolNode`). No per-job `LLEN`:
+  `creditManager.Len` returns the ready hint (`batchAckSource.ready`, no
+  I/O).
+- One call in flight per group: a `Queue` object runs at most one push call
+  and one finish call at a time (`busy` in `group`, `redisq/group.go`), and
+  a worker one pop. So a consumer instance has at most one pop and one
+  settle on the wire, a producer one push, plus the background calls below.
+  No lock is held across a Redis call: `group.mu` guards only the pending
+  list and the `Queue` keeps its config in atomics. The Redis calls under a
+  lock are at shutdown only: varmq's `Wait` (`varmq/worker_wait.go`) holds
+  `w.mx` while `NumPending` runs its `lenIdle` script, and `Queue.Close`
+  runs `releaseScript` inside its `closeOnce` `sync.Once`.
+- Idle wait: no polling on the hot path. Per consumer, `nudgeLoop` runs the
+  `nudge` script once a second (`LLEN`, then `SREM` of this consumer from
+  `:idle` if items wait, else `SADD` if its own last look found nothing)
+  and, when items wait, delivers `enqueued` to the handlers itself, so a
+  lost wake costs at most about 1 s. There is no resync timer in steady
+  state: `armResync` (`varmq/source.go`) returns at once for a subscribed
+  source. The go-redis pub/sub channel health check sends a `PING` on the
+  pub/sub connection when no message has arrived for 3 s (`initHealthCheck`
+  in `go-redis/v9/pubsub.go`, ping timeout 5 s). It has no effect on job
+  pickup.
+- Start-up: `NewWorker` starts the worker (`autoRun` default, `newWorker`
+  in `varmq/worker.go`) before `WithQueue` binds the queue; `bind` signals a
+  first pop, and `subscribeQueue` pokes and signals once more after
+  `Subscribe`. `Client.Subscribe` (`go-redis/v9/redis.go`) writes
+  `SUBSCRIBE` and does not wait for the reply. The first pop can run before
+  `Subscribe` sets the consumer id, in which case it does not join `:idle`
+  in-script (`Subscribe` does right after) and, if it comes up short, arms
+  one 1 s resync (`resyncEvery`): it fires once, runs one `lenIdle` script
+  if the hint is still dry (`resync`), and is not re-armed. Jobs already
+  waiting are found by that pop or by the nudge.
+- Round trips per job, consumer side: 1 pop script per k jobs plus 1 settle
+  script per m jobs. k is the free slots at each wake, at most
+  `min(workers, 64)` and further limited by `popLen`; m is the finishes
+  that overlap on the instance's `Queue` object, at most
+  `min(workers, 256)`. Both are 1 with a trickle, where a job costs 2
+  consumer round trips, and grow under load because one call is in flight
+  per group and a slot is freed only after the handler and its ack return.
+  Producer side: 1 push script per g jobs, g at most
+  `min(producers, 256)`, so 1 per job with one producer. That is 3 script
+  executions per job at g = k = m = 1 and fewer as they grow. k, m and g
+  are not measured. Not per job: the background work below.
+- Not per job: `start` (`redisq/queue.go`) runs the sweep once and then
+  `sweep` runs `tickScript` every second per `Queue` object, the producer's
+  included (`tickBody`): it prunes expired cancel marks, requeues items
+  past their visibility deadline, renews this object's heartbeat if a pop
+  set one, requeues the items of owners whose heartbeat ran out or whose
+  wake channel has had no subscriber for 2.5 s (`PUBSUB NUMSUB`,
+  `presenceGrace`), and reads `:paused`. Every 60th sweep also runs
+  `trimScript`, which trims `:failed` and skips `:completed` while the
+  completed retention is not set (`trimFn`). `sweepOutcomes` sends nothing:
+  no outcome is watched. The producer's `nudgeLoop` ticks but sends nothing,
+  since the producer never calls `Subscribe` (`consumer` stays false). So a
+  run with C instances has C + 1 sweep scripts and C nudge scripts per
+  second. Heartbeat timeout 30 s, visibility timeout 5 min and dedup window
+  5 min stay at their defaults (`newQueueBase`). Each pop that hands out
+  items beats inside its script (`beatFn`), so no extra round trip.
 - Pool size: `redisq.New` (`redisq/queues.go`) parses the URL with
   `redis.ParseURL`, which reads `pool_size` (`setupConnParams`,
   `go-redis/v9/options.go`), so the adapter appends it with `withPoolSize`
-  (`redis/types.go`). `New` also sets a 3 s read timeout and a 512 ms max
-  retry backoff unless the URL sets them, and one dial attempt, which a URL
-  cannot change (`DialerRetries`). The ack pipelines go through go-redis's
-  separate pipeline pool, up to 10 at a time (`DefaultPipelinePoolSize`,
-  `go-redis/v9/options.go`); the rest spill to the main pool
-  (`withPipelineConn`, `go-redis/v9/redis.go`), so with more than 10 acks
-  in flight, as at W100 and W1000, the others run on `pool_size` connections.
-  `pipeline_pool_size` is a URL option the adapter does not set.
+  (`redis/types.go`): `poolSize(workers)` per consumer instance and
+  `poolSize(0)`, which is `10*GOMAXPROCS`, for the producer. `New` also sets
+  a 3 s read timeout and a 512 ms max retry backoff unless the URL sets
+  them, and one dial attempt, which a URL cannot change (`DialerRetries`).
+  Push, pop and finish are scripts on the main pool; none is a pipeline. The
+  pub/sub connection comes from go-redis's separate pub/sub pool
+  (`Client.pubSub` in `go-redis/v9/redis.go`), so it never counts against
+  `pool_size`.
 - Batch size: `maxCredit` is 64 (`varmq/worker_credit.go`), the most jobs
-  one pop takes. `ackSource.maxBatch` stays 1 (`varmq/source.go`); it only
-  applies to the classic loop that drains jobs parked by a stop or pause.
-- Serialization: `job.Json` (`varmq/job.go`) marshals `{id, status, data}`
-  with the payload as `data` (`id` is empty here); the consumer parses it
-  back in `toJob` (`varmq/source.go`).
-- Close: the adapter calls `WaitAndStop` (`varmq/worker_wait.go`), which
-  polls `NumPending` (`varmq/worker.go`; one `LLEN` per check, re-checked
-  every 10 ms while nothing runs, `waitRecheck`) until the queue and the
-  processing count are 0, then `Stop`. `Queue.Close` (`redisq/queue.go`)
-  then cancels the sweep and runs `releaseScript` once if the object ever
-  popped: an `HKEYS` scan of `bench:nacked` that requeues this object's
-  un-acked items and drops its heartbeat (`releaseBody`, 3 s timeout). After
-  `Wait` it finds nothing to move.
+  one pop takes. `maxPushBatch` and `maxFinishBatch` are 256
+  (`redisq/pushbatch.go`, `redisq/finishbatch.go`), the most jobs one push
+  or settle call carries. `ackSource.maxBatch` stays 1 (`varmq/source.go`);
+  it only applies to the classic loop, which pops through the source only
+  while jobs parked by another manager drain (`creditManager`,
+  `varmq/source_manager.go`).
+- Shutdown: the consumer calls `WaitAndStop` (`varmq/worker_wait.go`), which
+  polls `NumPending` (`varmq/worker.go`; one `lenIdle` script per check:
+  `LLEN`, plus `SADD` to `:idle` when 0; re-checked every 10 ms while
+  nothing runs, `waitRecheck`) until the queue and the processing count are
+  0, then `Stop`. `durableBase.Close` then calls `Queue.Close`
+  (`redisq/queue.go`): `leave` (`SREM` from `:idle`), cancel the sweep,
+  `release` (`releaseScript` once if the object ever ran a pop: an `HKEYS`
+  scan of `:nacked` that requeues this object's un-acked items and drops its
+  heartbeat and presence, `releaseBody`, 3 s timeout; after `Wait` it finds
+  nothing to move) and `Notification.Stop` (`SREM` again, cancel the nudge
+  loop, close the pub/sub). Then `queues.Close` (`redisq/queues.go`) closes
+  the client. The producer closes the same way, without the release script.
+- Serialization: `job.Json` (`varmq/job.go`) marshals `jobView`:
+  `{id, status, data, enqueued_at}` with the payload as `data`, `id` empty
+  and `enqueued_at` the producer's clock in Unix ms; the consumer parses it
+  back in `toJob` (`varmq/source.go`, `parseToJob`). redisq reads the bytes
+  twice more on the client: `luaDecodable` before the push and `itemHint`
+  after the pop (`json.Valid` plus a scan for the top-level `id`).
 - Logging: varmq prints nothing (its default error handler is a no-op,
-  `varmq/config.go`). `redisq` logs through the std `log` package; `TestMain`
-  discards it.
+  `defaultConfig` in `varmq/config.go`). `redisq` logs through the std `log`
+  package; `TestMain` (`redis/harness_test.go`) discards it and gives
+  go-redis a no-op logger.
 
 ### Asynq
 
@@ -204,108 +294,6 @@ Library version `asynq v0.26.0`. Paths are inside the module (`go env GOMODCACHE
   the library's non-test code prints to stdout or stderr: no startup banner,
   and the only std `log.Printf` is a bad-call path in `internal/errors`, which
   `TestMain` discards.
-
-### VarMQDistributed
-
-Library versions `varmq v1.10.0` and
-`redisq v1.5.0`.
-
-- Dequeue and ack: the same credit path as VarMQ (persistent).
-  `redisq.DistributedQueue` embeds `*Queue` (`redisq/distributed.go`) and
-  its own `DequeueBatchWithAckIds` passes the consumer id to the same
-  `dequeueBatch` scripts (`redisq/queue.go`), so `dispatchCredit`
-  (`varmq/worker_credit.go`) pops up to `min(free workers, 64)` jobs per
-  script, sized by `popLen`, and each job is acked with one `HDEL`+`ZREM`
-  pipeline (`job.acknowledge` in `varmq/job.go`, `Queue.Acknowledge`). With
-  a consumer id the pop script also joins the idle set in the same step:
-  `reply` in `popHead` runs `SADD bench:idle <id>` when the queue is empty
-  after the pop and the pop took fewer items than the caller had slots.
-  varmq's `fetch` (`varmq/source.go`) treats a full pop as not dry for a
-  subscribed source, so a full pop that empties the queue is followed by
-  one more pop, which returns nothing and joins the idle set.
-- No mutex across Redis calls, and the ack synchronous in the pool goroutine
-  before the slot is freed: as for VarMQ (persistent), with one `redisq.Queue`
-  per instance.
-- Enqueue: `distributedQueue.Add` (`varmq/distributed.go`) calls `enqueue`
-  (`varmq/interface.go`), the plain path as for VarMQ (no job id), so
-  `DistributedQueue.Enqueue` (`redisq/distributed.go`) runs one `listPushWake`
-  script: `RPUSH`, then `wake` (`wakeFn`, `redisq/notification.go`), which
-  `SPOP`s `bench:idle` and `PUBLISH`es `enqueued` on `bench:wake:<id>`, up to
-  once per waiting item, stopping when the set runs out; an id whose `PUBLISH`
-  reaches no subscriber does not count. One round trip per job whatever it
-  wakes. `Notification.Send` and the shared `bench:notifications` broadcast
-  are gone in v1.5.0.
-- Wake: push to one consumer per item, plus a nudge. `newDistributedQueue`
-  (`redisq/distributed.go`) builds the `Notification`, whose constructor
-  calls `Client.Subscribe` on `bench:wake:<ackPrefix>` (`newNotification`)
-  and whose `Start` runs the forwarding goroutine (`PubSub.Channel`) and
-  `nudgeLoop`. `WithDistributedQueue` (`varmq/worker_binder.go`) binds the
-  queue as a `batchAckSource`, which signals the event loop once at bind
-  (`bind`, `varmq/source.go`), then `subscribe` marks the source subscribed
-  and registers a handler that pokes the ready hint and calls
-  `handleQueueSubscription`, a non-blocking signal to the event loop
-  (`notifyToPullNextJobs`, `varmq/worker_eventloop.go`).
-  `Notification.Subscribe` makes the instance a consumer and `SADD`s it to
-  the idle set (`markIdle`). A `PUBLISH` reaches one idle consumer, not
-  every instance. A job finishing signals the event loop as for VarMQ. Once
-  a second `nudgeLoop` runs the `nudge` script (`LLEN`, then `SREM` of this
-  consumer from the idle set if items wait, else `SADD` if its own last
-  look found nothing) and, when items wait, delivers `enqueued` to the
-  handlers itself, so a lost wake costs at most about 1 s. The sweep and
-  `Close` of a distributed queue wake up to one idle consumer per item they
-  requeue (`setOnRequeue(q.wake)`, `wakeIdle`). There is no resync timer:
-  `armResync` (`varmq/source.go`) returns at once for a subscribed source.
-  The go-redis pub/sub channel health check still sends a `PING` on the
-  pub/sub connection when no message has arrived for 3 s (`newChannel`,
-  `initHealthCheck` in `go-redis/v9/pubsub.go`; ping timeout 5 s, reconnect
-  timeout 10 s). It has no effect on job pickup.
-- Start-up: `Client.Subscribe` (`go-redis/v9/redis.go`) writes `SUBSCRIBE`
-  on the pub/sub connection before it returns (`PubSub.subscribe` and
-  `_subscribe` call `writeCmd` and do not read the reply), so the `SUBSCRIBE`
-  has been written when `NewDistributedQueue` returns, though go-redis does
-  not wait for Redis to confirm it. `NewWorker` starts the worker
-  (`WithAutoRun` default) before `WithDistributedQueue` binds the queue; the
-  bind signals a first pop, `Subscribe` joins the idle set, and jobs already
-  waiting are found by that pop or by the nudge. That first pop can run before
-  `Subscribe` sets the consumer id, in which case it does not join the idle set
-  in-script (`Subscribe` does right after) and, if it comes up short, arms one
-  1 s resync (`armResync`): it fires once, runs one `lenIdle` script if the
-  hint is still dry (`resync`), and is not re-armed, since the source is
-  subscribed by then.
-- No `Listen` is needed: `Queue.Listen` (`redisq/queue.go`) only waits for
-  SIGINT or SIGTERM. The adapter does not call it.
-- Round trips per job, consumer side: 1 ack pipeline per job plus 1 pop
-  script per k jobs, k as for VarMQ (persistent). Producer side: 1 script
-  per job (`RPUSH` plus the wakes inside it).
-- Not per job: per consumer, the `nudge` script once a second; per `Queue`
-  object (the producer's included), the `sweep` script once a second
-  (`tickScript`). In both subjects the sweep counts the subscribers of each
-  live owner's wake channel with `PUBSUB NUMSUB`; only a distributed owner
-  has a presence row, so only it can be taken for gone after 5 s without a
-  subscriber (`tickBody`, `presenceGrace`). The producer's `Notification`
-  subscribes to its own wake channel too, but its nudge loop does nothing,
-  since the producer never calls `Subscribe` (`consumer` stays false).
-  Heartbeat timeout 30 s, visibility timeout 5 min and dedup window 5 min
-  stay at their defaults (`newQueueBase`). Each pop that hands out items
-  beats inside its script, as for VarMQ.
-- Pool size: `redisq.New` parses `pool_size` from the URL, as for VarMQ
-  (persistent). The producer keeps `poolSize(0)`, which is `10*GOMAXPROCS`.
-  The pub/sub connection comes from go-redis's separate pub/sub pool
-  (`Client.pubSub` in `go-redis/v9/redis.go`), so it never counts against
-  `pool_size`. The ack pipelines use its pipeline pool, up to 10 at a time
-  (`DefaultPipelinePoolSize`, `go-redis/v9/options.go`); the rest spill to
-  the main pool (`withPipelineConn`, `go-redis/v9/redis.go`), as for VarMQ.
-- Close: the consumer calls `WaitAndStop` first (its `NumPending` runs the
-  `lenIdle` script per check: `LLEN`, plus `SADD` to the idle set when 0),
-  then `DistributedQueue.Close` (`redisq/distributed.go`): `leave` (`SREM`
-  from the idle set), `Queue.Close` (cancel the sweep, `releaseScript` once
-  if the object ever popped) and `Notification.Stop` (`SREM` again, cancel
-  the nudge loop, close the pub/sub). Then the client.
-- Serialization: as for VarMQ (persistent).
-- Logging: `Notification` and `Queue` use the std `log`, which `TestMain`
-  discards.
-
-An intermittent stall of `Sleep1msW1000C4/1u-100Kt/VarMQDistributed` was seen on redisq v1.4.0 and did not reproduce on v1.5.0.
 
 ### Rmq
 
